@@ -1,14 +1,12 @@
 """Tests for mathematical symbol recognition."""
 
-
-
-
-"""Tests for mathematical symbol recognition."""
-
 import numpy as np
 import pytest
+from PIL import Image
+from PIL import ImageDraw
 
 from support.math_recognizer import recognize_math, INPUT_SIZE
+from training.extract_offhme_symbols import normalized_crop, split_sources
 
 
 def test_valid_image():
@@ -30,3 +28,57 @@ def test_invalid_shape():
 
     with pytest.raises(ValueError):
         recognize_math(image)
+
+
+def test_invalid_dtype():
+    image = np.zeros((INPUT_SIZE, INPUT_SIZE), dtype=np.float64)
+
+    with pytest.raises(TypeError, match="dtype float32"):
+        recognize_math(image)
+
+
+def test_non_finite_pixels():
+    image = np.zeros((INPUT_SIZE, INPUT_SIZE), dtype=np.float32)
+    image[0, 0] = np.nan
+
+    with pytest.raises(ValueError, match="finite"):
+        recognize_math(image)
+
+
+@pytest.mark.parametrize("value", [-0.01, 1.01])
+def test_pixels_out_of_range(value):
+    image = np.zeros((INPUT_SIZE, INPUT_SIZE), dtype=np.float32)
+    image[0, 0] = value
+
+    with pytest.raises(ValueError, match="between 0.0 and 1.0"):
+        recognize_math(image)
+
+
+def test_prediction_has_supported_shape():
+    image = np.zeros((INPUT_SIZE, INPUT_SIZE), dtype=np.float32)
+    result = recognize_math(image)
+
+    assert set(result) == {"label", "confidence"}
+    assert 0.0 <= result["confidence"] <= 1.0
+
+
+def test_normalized_crop_is_28_by_28_with_white_background():
+    source = Image.new("L", (100, 100), color=0)
+    ImageDraw.Draw(source).rectangle((30, 40, 70, 60), fill=255)
+
+    crop = normalized_crop(source, (30, 40, 70, 60))
+
+    assert crop.mode == "L"
+    assert crop.size == (28, 28)
+    assert np.asarray(crop, dtype=np.uint8).min() == 0
+
+
+def test_source_image_split_is_deterministic_and_disjoint():
+    source_ids = [f"{index:05d}" for index in range(100)]
+
+    first = split_sources(source_ids)
+    second = split_sources(source_ids)
+
+    assert first == second
+    assert set(first.values()) == {"train", "val", "test"}
+    assert len(set(first.values())) == 3

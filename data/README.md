@@ -1,5 +1,29 @@
-# Dataset
+# Math symbol dataset
 
-Place downloaded datasets in this directory.
+The math symbol classifier is trained and evaluated on the **offline CROHME 2023 OffHME** formula images and symbol-level label graphs. The official CROHME 2023 release describes its offline task as PNG formula images with symbol-level ground truth, and says OffHME images are included in the training data.
 
-Dataset download and preparation instructions will be documented here.
+## Obtain the data
+
+1. Download `CROHME23.zip` from the [official Zenodo record](https://doi.org/10.5281/zenodo.8428035).
+2. Extract the archive under `data/raw/` so the OffHME images and annotations are under `data/raw/TC11_CROHME23/`.
+3. From the repository root, run:
+
+   ```powershell
+   python training\extract_offhme_symbols.py
+   ```
+
+The extraction script creates symbol crops and `metadata.csv` under the gitignored `data/processed/offhme_symbols/` directory. The source data and generated crops are not committed.
+
+## Split and labels
+
+The project splits by source formula image with seed 445 (8,000 train, 1,000 validation, 1,000 test), avoiding crops from the same formula crossing splits. The expanded CNN uses 41 labels with at least 200 examples each in this release: digits 0–9; `+`, `-`, `=`, `x`; parentheses and square brackets; `/`, comma, and period; 16 frequent Latin letters; and `\\alpha`, `\\sqrt`, `\\theta`, and `\\pi`. The exact class order is stored in the checkpoint and listed in [`models/README.md`](../models/README.md). The test set is held out from training and checkpoint selection.
+
+The baseline's crop preparation clips annotated boxes to image bounds, converts to grayscale, pads, resizes proportionally to 28×28, and uses white ink on black. See [the math baseline report](../docs/math_model_baseline.md) and `training/extract_offhme_symbols.py` for details.
+
+## Citation and license
+
+Please cite the dataset and follow its terms when using it:
+
+> Yejing Xie et al. “ICDAR 2023 CROHME: Competition on Recognition of Handwritten Mathematical Expressions.” *International Conference on Document Analysis and Recognition*, 2023. [Paper DOI](https://doi.org/10.1007/978-3-031-41679-8_33). Dataset: [CROHME 2023 on Zenodo](https://doi.org/10.5281/zenodo.8428035).
+
+The Zenodo record lists **CC BY-NC-SA 3.0 Unported**. This is a non-commercial, share-alike license; review the official terms before redistribution or use outside this coursework.

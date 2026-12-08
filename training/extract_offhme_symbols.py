@@ -15,10 +15,11 @@ from pathlib import Path
 from PIL import Image, ImageOps
 
 
-ROOT = Path("data/raw/TC11_CROHME23")
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+ROOT = PROJECT_ROOT / "data/raw/TC11_CROHME23"
 IMAGE_DIR = ROOT / "IMG/train/OffHME"
 ANNOTATION_DIR = ROOT / "SymLG/train/OffHME"
-OUTPUT_DIR = Path("data/processed/offhme_symbols")
+OUTPUT_DIR = PROJECT_ROOT / "data/processed/offhme_symbols"
 CROP_DIR = OUTPUT_DIR / "images"
 SEED = 445
 INPUT_SIZE = 28

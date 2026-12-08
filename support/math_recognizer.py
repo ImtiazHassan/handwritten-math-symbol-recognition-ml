@@ -1,61 +1,68 @@
+"""Mathematical symbol recognition using the trained OffHME CNN."""
 
-"""Mathematical symbol recognition components.
-
-Owner: Sonali
-Dataset: CROHME
-"""
+from pathlib import Path
 
 import numpy as np
+import torch
 
-# Temporary input size.
-# We will confirm this with the preprocessing module.
+from support.math_model import MathSymbolCNN
+
+
 INPUT_SIZE = 28
+MODEL_PATH = Path(__file__).resolve().parents[1] / "models" / "math_symbol_cnn.pt"
+
+_model: MathSymbolCNN | None = None
+_classes: tuple[str, ...] = ()
 
 
-def recognize_math(image: np.ndarray) -> dict:
+def _load_model() -> tuple[MathSymbolCNN, tuple[str, ...]]:
+    """Load the local checkpoint once and cache the model for later calls."""
+    global _model, _classes
+    if _model is None:
+        if not MODEL_PATH.is_file():
+            raise FileNotFoundError(
+                f"Math recognition model not found at {MODEL_PATH}. "
+                "Generate it by running `python training/train_math_cnn.py`."
+            )
+        checkpoint = torch.load(MODEL_PATH, map_location="cpu", weights_only=True)
+        if checkpoint.get("input_size") != INPUT_SIZE:
+            raise ValueError(
+                f"Model expects input size {checkpoint.get('input_size')}, "
+                f"but this recognizer expects {INPUT_SIZE}"
+            )
+        classes = tuple(checkpoint["classes"])
+        model = MathSymbolCNN(num_classes=len(classes))
+        model.load_state_dict(checkpoint["state_dict"])
+        model.eval()
+        _model, _classes = model, classes
+    return _model, _classes
+
+
+def recognize_math(image: np.ndarray) -> dict[str, str | float]:
+    """Predict one label from a preprocessed 28x28 grayscale image.
+
+    Input pixels must be float32 values in [0, 1], with white ink on a black
+    background, matching ``support.preprocessing.preprocess_image``.
     """
-    Accept a processed image and return a placeholder prediction.
-
-    Expected input:
-        NumPy array, shape (28, 28), dtype float32,
-        with pixel values between 0.0 and 1.0.
-
-    Expected output:
-        Dictionary containing 'label' and 'confidence'.
-
-    Note:
-        This is not a trained recognition model yet.
-    """
-
-    # Check the input type
     if not isinstance(image, np.ndarray):
         raise TypeError("image must be a NumPy array")
-
-    # Check the image dimensions
     if image.shape != (INPUT_SIZE, INPUT_SIZE):
         raise ValueError(
-            f"Expected shape ({INPUT_SIZE}, {INPUT_SIZE}), "
-            f"but received {image.shape}"
+            f"Expected shape ({INPUT_SIZE}, {INPUT_SIZE}), but received {image.shape}"
         )
-
-    # Check the data type
     if image.dtype != np.float32:
         raise TypeError("image must have dtype float32")
-
-    # Check for invalid numerical values
     if not np.isfinite(image).all():
         raise ValueError("image must contain finite values")
-
-    # Check the pixel range
     if np.any(image < 0.0) or np.any(image > 1.0):
         raise ValueError("pixel values must be between 0.0 and 1.0")
 
-    # TODO: Load the trained CROHME model.
-    # TODO: Predict the mathematical symbol.
-
-    # Temporary placeholder, not a real prediction
+    model, classes = _load_model()
+    tensor = torch.from_numpy(image.copy()).unsqueeze(0).unsqueeze(0)
+    with torch.inference_mode():
+        probabilities = torch.softmax(model(tensor), dim=1)[0]
+    index = int(probabilities.argmax().item())
     return {
-        "label": "MOCK",
-        "confidence": 0.0,
+        "label": classes[index],
+        "confidence": float(probabilities[index].item()),
     }
-
