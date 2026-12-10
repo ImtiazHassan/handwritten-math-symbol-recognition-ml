@@ -10,7 +10,7 @@ from collections import Counter
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageOps
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -77,17 +77,18 @@ def preprocess_symbol(image: Image.Image) -> np.ndarray:
         )
     )
 
-    # Handle dark-ink-on-white photos and white-ink-on-black crops consistently.
-    if float(corners.mean()) > 127.0:
-        gray = ImageOps.invert(gray)
-
-    ink = np.asarray(gray, dtype=np.uint8)
+    background = float(np.median(corners))
+    if background > 127.0:
+        ink_strength = np.clip(background - pixels, 0.0, 255.0)
+    else:
+        ink_strength = np.clip(pixels - background, 0.0, 255.0)
+    ink = np.rint(ink_strength).astype(np.uint8)
     rows, columns = np.where(ink > 24)
     if not rows.size:
         raise ValueError("image contains no visible symbol ink")
     top, bottom = int(rows.min()), int(rows.max())
     left, right = int(columns.min()), int(columns.max())
-    gray = gray.crop((left, top, right + 1, bottom + 1))
+    gray = Image.fromarray(ink).crop((left, top, right + 1, bottom + 1))
 
     width, height = gray.size
     side = max(width, height)

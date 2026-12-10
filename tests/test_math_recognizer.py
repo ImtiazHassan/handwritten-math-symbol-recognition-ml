@@ -85,9 +85,10 @@ def test_source_image_split_is_deterministic_and_disjoint():
     assert len(set(first.values())) == 3
 
 
-def test_external_symbol_preprocessing_inverts_and_normalizes():
-    source = Image.new("L", (100, 100), color=255)
-    ImageDraw.Draw(source).ellipse((30, 25, 70, 75), fill=0)
+@pytest.mark.parametrize(("background", "ink"), [(255, 0), (0, 255)])
+def test_external_symbol_preprocessing_normalizes_both_polarities(background, ink):
+    source = Image.new("L", (100, 100), color=background)
+    ImageDraw.Draw(source).ellipse((30, 25, 70, 75), fill=ink)
 
     crop = preprocess_symbol(source)
 
@@ -102,6 +103,18 @@ def test_external_symbol_preprocessing_rejects_blank_image():
 
     with pytest.raises(ValueError, match="no visible symbol ink"):
         preprocess_symbol(source)
+
+
+def test_external_symbol_preprocessing_ignores_mild_paper_shadows():
+    background = np.tile(np.linspace(200, 230, 100, dtype=np.uint8), (100, 1))
+    source = Image.fromarray(background)
+    ImageDraw.Draw(source).ellipse((35, 25, 65, 75), fill=15)
+
+    crop = preprocess_symbol(source)
+
+    assert crop.shape == (28, 28)
+    assert np.count_nonzero(crop[:, 0]) == 0
+    assert np.count_nonzero(crop[:, -1]) == 0
 
 
 def test_external_evaluation_reports_per_class_metrics_and_confusion_matrix():

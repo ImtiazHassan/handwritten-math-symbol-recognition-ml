@@ -65,8 +65,8 @@ Place the image paths relative to the manifest and run:
 python training/evaluate_math_samples.py --manifest external_samples.csv --output external_results.json
 ```
 
-The script accepts dark ink on white or white ink on black images, crops and
-centers the symbol, and reports top-1 accuracy, macro-averaged precision/recall/F1,
-per-class metrics, a confusion matrix, and every prediction. This validation is
-separate from the held-out OffHME test and should use people outside the team as
-agreed in the project plan.
+The script accepts dark ink on white or white ink on black images, compensates
+for mild background shading, crops and centers the symbol, and reports top-1
+accuracy, macro-averaged precision/recall/F1, per-class metrics, a confusion
+matrix, and every prediction. This validation is separate from the held-out
+OffHME test and should use people outside the team as agreed in the project plan.
