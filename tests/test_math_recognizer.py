@@ -6,7 +6,7 @@ from PIL import Image
 from PIL import ImageDraw
 
 from support.math_recognizer import recognize_math, INPUT_SIZE
-from training.evaluate_math_samples import preprocess_symbol
+from training.evaluate_math_samples import preprocess_symbol, summarize_metrics
 from training.extract_offhme_symbols import normalized_crop, split_sources
 
 
@@ -102,3 +102,28 @@ def test_external_symbol_preprocessing_rejects_blank_image():
 
     with pytest.raises(ValueError, match="no visible symbol ink"):
         preprocess_symbol(source)
+
+
+def test_external_evaluation_reports_per_class_metrics_and_confusion_matrix():
+    report = summarize_metrics(
+        expected=["+", "+", "=", "="],
+        predicted=["+", "=", "+", "="],
+    )
+
+    assert report["accuracy"] == 0.5
+    assert report["macro_f1"] == 0.5
+    assert report["per_class"]["+"]["support"] == 2
+    assert report["per_class"]["+"]["precision"] == 0.5
+    assert report["confusion_matrix"] == {
+        "labels": ["+", "="],
+        "counts": [[1, 1], [1, 1]],
+    }
+
+
+def test_external_evaluation_metrics_handle_unpredicted_class():
+    report = summarize_metrics(expected=["+", "+", "="], predicted=["+", "+", "+"])
+
+    assert report["per_class"]["="]["predicted_count"] == 0
+    assert report["per_class"]["="]["precision"] == 0.0
+    assert report["per_class"]["="]["recall"] == 0.0
+    assert report["per_class"]["="]["f1"] == 0.0

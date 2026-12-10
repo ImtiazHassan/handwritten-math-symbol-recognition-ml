@@ -6,6 +6,7 @@ import argparse
 import csv
 import json
 import sys
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -16,6 +17,51 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from support.math_recognizer import recognize_math
+
+
+def summarize_metrics(expected: list[str], predicted: list[str]) -> dict[str, object]:
+    """Build accuracy, per-class scores, and a confusion matrix."""
+    if not expected or len(expected) != len(predicted):
+        raise ValueError("expected and predicted labels must be non-empty and equal in length")
+
+    labels = sorted(set(expected) | set(predicted))
+    pairs = Counter(zip(expected, predicted))
+    per_class: dict[str, dict[str, int | float]] = {}
+    for label in labels:
+        true_positive = pairs[(label, label)]
+        support = sum(count for (actual, _), count in pairs.items() if actual == label)
+        predicted_count = sum(count for (_, guess), count in pairs.items() if guess == label)
+        precision = true_positive / predicted_count if predicted_count else 0.0
+        recall = true_positive / support if support else 0.0
+        f1 = (
+            2 * precision * recall / (precision + recall)
+            if precision + recall
+            else 0.0
+        )
+        per_class[label] = {
+            "support": support,
+            "predicted_count": predicted_count,
+            "precision": precision,
+            "recall": recall,
+            "f1": f1,
+        }
+
+    correct = sum(pairs[(label, label)] for label in labels)
+    return {
+        "accuracy": correct / len(expected),
+        "macro_precision": sum(item["precision"] for item in per_class.values())
+        / len(labels),
+        "macro_recall": sum(item["recall"] for item in per_class.values()) / len(labels),
+        "macro_f1": sum(item["f1"] for item in per_class.values()) / len(labels),
+        "per_class": per_class,
+        "confusion_matrix": {
+            "labels": labels,
+            "counts": [
+                [pairs[(actual, guess)] for guess in labels]
+                for actual in labels
+            ],
+        },
+    }
 
 
 def preprocess_symbol(image: Image.Image) -> np.ndarray:
@@ -86,10 +132,14 @@ def main() -> None:
             }
         )
 
+    metrics = summarize_metrics(
+        [sample["expected"] for sample in predictions],
+        [sample["predicted"] for sample in predictions],
+    )
     report = {
         "sample_count": len(predictions),
         "correct": correct,
-        "accuracy": correct / len(predictions),
+        **metrics,
         "predictions": predictions,
     }
     rendered = json.dumps(report, indent=2)
