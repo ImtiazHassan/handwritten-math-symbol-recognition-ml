@@ -95,3 +95,10 @@ def test_external_symbol_preprocessing_inverts_and_normalizes():
     assert crop.dtype == np.float32
     assert crop.min() == 0.0
     assert crop.max() == 1.0
+
+
+def test_external_symbol_preprocessing_rejects_blank_image():
+    source = Image.new("L", (100, 100), color=255)
+
+    with pytest.raises(ValueError, match="no visible symbol ink"):
+        preprocess_symbol(source)

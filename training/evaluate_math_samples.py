@@ -5,10 +5,15 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageOps
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 from support.math_recognizer import recognize_math
 
@@ -32,10 +37,11 @@ def preprocess_symbol(image: Image.Image) -> np.ndarray:
 
     ink = np.asarray(gray, dtype=np.uint8)
     rows, columns = np.where(ink > 24)
-    if rows.size:
-        top, bottom = int(rows.min()), int(rows.max())
-        left, right = int(columns.min()), int(columns.max())
-        gray = gray.crop((left, top, right + 1, bottom + 1))
+    if not rows.size:
+        raise ValueError("image contains no visible symbol ink")
+    top, bottom = int(rows.min()), int(rows.max())
+    left, right = int(columns.min()), int(columns.max())
+    gray = gray.crop((left, top, right + 1, bottom + 1))
 
     width, height = gray.size
     side = max(width, height)
@@ -54,9 +60,12 @@ def main() -> None:
     args = parser.parse_args()
 
     manifest = args.manifest.resolve()
-    rows = list(csv.DictReader(manifest.open("r", newline="", encoding="utf-8")))
+    with manifest.open("r", newline="", encoding="utf-8") as manifest_file:
+        rows = list(csv.DictReader(manifest_file))
     if not rows or not {"crop", "label"}.issubset(rows[0]):
         raise ValueError("Manifest must contain crop and label columns")
+    if any(not row["crop"].strip() or not row["label"].strip() for row in rows):
+        raise ValueError("Every manifest row must include a crop path and expected label")
 
     predictions = []
     correct = 0
