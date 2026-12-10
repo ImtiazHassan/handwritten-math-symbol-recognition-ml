@@ -6,6 +6,7 @@ from PIL import Image
 from PIL import ImageDraw
 
 from support.math_recognizer import recognize_math, INPUT_SIZE
+from training.evaluate_math_samples import preprocess_symbol
 from training.extract_offhme_symbols import normalized_crop, split_sources
 
 
@@ -82,3 +83,15 @@ def test_source_image_split_is_deterministic_and_disjoint():
     assert first == second
     assert set(first.values()) == {"train", "val", "test"}
     assert len(set(first.values())) == 3
+
+
+def test_external_symbol_preprocessing_inverts_and_normalizes():
+    source = Image.new("L", (100, 100), color=255)
+    ImageDraw.Draw(source).ellipse((30, 25, 70, 75), fill=0)
+
+    crop = preprocess_symbol(source)
+
+    assert crop.shape == (28, 28)
+    assert crop.dtype == np.float32
+    assert crop.min() == 0.0
+    assert crop.max() == 1.0

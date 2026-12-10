@@ -48,3 +48,24 @@ python training\train_math_cnn.py --epochs 15 --patience 4 --augment
 ```
 
 The crops, metadata, evaluation JSON, and confusion matrix are generated under the gitignored `data/processed/offhme_symbols/` directory. The model checkpoint is generated at the gitignored `models/math_symbol_cnn.pt` path.
+
+## Testing with handwriting outside the dataset
+
+Create a CSV manifest with one isolated symbol image and its true label per row:
+
+```text
+crop,label
+sample_01.png,+
+sample_02.png,\sqrt
+```
+
+Place the image paths relative to the manifest and run:
+
+```powershell
+python training/evaluate_math_samples.py --manifest external_samples.csv --output external_results.json
+```
+
+The script accepts dark ink on white or white ink on black images, crops and
+centers the symbol, and reports top-1 accuracy plus every prediction. This
+validation is separate from the held-out OffHME test and should use people
+outside the team as agreed in the project plan.
