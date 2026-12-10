@@ -6,7 +6,11 @@ from PIL import Image
 from PIL import ImageDraw
 
 from support.math_recognizer import recognize_math, INPUT_SIZE
-from training.evaluate_math_samples import preprocess_symbol, summarize_metrics
+from training.evaluate_math_samples import (
+    preprocess_symbol,
+    summarize_metrics,
+    validate_expected_labels,
+)
 from training.extract_offhme_symbols import normalized_crop, split_sources
 
 
@@ -140,3 +144,8 @@ def test_external_evaluation_metrics_handle_unpredicted_class():
     assert report["per_class"]["="]["precision"] == 0.0
     assert report["per_class"]["="]["recall"] == 0.0
     assert report["per_class"]["="]["f1"] == 0.0
+
+
+def test_external_evaluation_rejects_unsupported_expected_labels():
+    with pytest.raises(ValueError, match=r"unsupported.*\\div"):
+        validate_expected_labels(["+", r"\div"], ("+", "-", "="))

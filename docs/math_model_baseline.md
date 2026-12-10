@@ -68,5 +68,6 @@ python training/evaluate_math_samples.py --manifest external_samples.csv --outpu
 The script accepts dark ink on white or white ink on black images, compensates
 for mild background shading, crops and centers the symbol, and reports top-1
 accuracy, macro-averaged precision/recall/F1, per-class metrics, a confusion
-matrix, and every prediction. This validation is separate from the held-out
-OffHME test and should use people outside the team as agreed in the project plan.
+matrix, and every prediction. It checks manifest labels against the checkpoint
+before scoring. This validation is separate from the held-out OffHME test and
+should use people outside the team as agreed in the project plan.

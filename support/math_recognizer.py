@@ -38,6 +38,12 @@ def _load_model() -> tuple[MathSymbolCNN, tuple[str, ...]]:
     return _model, _classes
 
 
+def supported_labels() -> tuple[str, ...]:
+    """Return the labels stored in the loaded model checkpoint."""
+    _, classes = _load_model()
+    return classes
+
+
 def recognize_math(image: np.ndarray) -> dict[str, str | float]:
     """Predict one label from a preprocessed 28x28 grayscale image.
 

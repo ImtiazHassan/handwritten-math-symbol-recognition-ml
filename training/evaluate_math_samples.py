@@ -16,7 +16,19 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from support.math_recognizer import recognize_math
+from support.math_recognizer import recognize_math, supported_labels
+
+
+def validate_expected_labels(
+    expected_labels: list[str], model_labels: tuple[str, ...]
+) -> None:
+    """Reject manifest labels that the checkpoint cannot predict."""
+    unsupported = sorted(set(expected_labels) - set(model_labels))
+    if unsupported:
+        raise ValueError(
+            "Manifest contains labels unsupported by this model: "
+            + ", ".join(unsupported)
+        )
 
 
 def summarize_metrics(expected: list[str], predicted: list[str]) -> dict[str, object]:
@@ -114,13 +126,15 @@ def main() -> None:
     if any(not row["crop"].strip() or not row["label"].strip() for row in rows):
         raise ValueError("Every manifest row must include a crop path and expected label")
 
+    expected_labels = [row["label"].strip() for row in rows]
+    validate_expected_labels(expected_labels, supported_labels())
+
     predictions = []
     correct = 0
-    for row in rows:
+    for row, expected in zip(rows, expected_labels):
         crop_path = (manifest.parent / row["crop"]).resolve()
         with Image.open(crop_path) as image:
             result = recognize_math(preprocess_symbol(image))
-        expected = row["label"].strip()
         is_correct = result["label"] == expected
         correct += int(is_correct)
         predictions.append(
