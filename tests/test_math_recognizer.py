@@ -1,11 +1,17 @@
 """Tests for mathematical symbol recognition."""
 
+import csv
+import json
+import subprocess
+import sys
+from pathlib import Path
+
 import numpy as np
 import pytest
 from PIL import Image
 from PIL import ImageDraw
 
-from support.math_recognizer import recognize_math, INPUT_SIZE
+from support.math_recognizer import recognize_math, supported_labels, INPUT_SIZE
 from training.evaluate_math_samples import (
     preprocess_symbol,
     summarize_metrics,
@@ -149,3 +155,38 @@ def test_external_evaluation_metrics_handle_unpredicted_class():
 def test_external_evaluation_rejects_unsupported_expected_labels():
     with pytest.raises(ValueError, match=r"unsupported.*\\div"):
         validate_expected_labels(["+", r"\div"], ("+", "-", "="))
+
+
+def test_external_evaluator_writes_report_from_manifest_relative_image(tmp_path):
+    sample_path = tmp_path / "sample.png"
+    sample = Image.new("L", (64, 64), color=255)
+    ImageDraw.Draw(sample).ellipse((20, 12, 44, 52), fill=0)
+    sample.save(sample_path)
+    manifest_path = tmp_path / "samples.csv"
+    with manifest_path.open("w", newline="", encoding="utf-8") as manifest_file:
+        writer = csv.writer(manifest_file)
+        writer.writerow(["crop", "label"])
+        writer.writerow([sample_path.name, supported_labels()[0]])
+
+    report_path = tmp_path / "report.json"
+    project_root = Path(__file__).resolve().parents[1]
+    script_path = project_root / "training" / "evaluate_math_samples.py"
+    subprocess.run(
+        [
+            sys.executable,
+            str(script_path),
+            "--manifest",
+            str(manifest_path),
+            "--output",
+            str(report_path),
+        ],
+        cwd=project_root,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert report["sample_count"] == 1
+    assert report["predictions"][0]["expected"] == supported_labels()[0]
+    assert "confusion_matrix" in report
