@@ -16,6 +16,10 @@ import numpy as np
 # middle 20x20 box -- the same layout as MNIST/EMNIST.
 MARGIN = 0.15
 
+# Smallest brightness difference (0-255) between ink and paper that we still
+# count as handwriting. Below this the image is treated as blank.
+MIN_CONTRAST = 30
+
 
 def load_grayscale(image):
     # load an image and return a 2d grayscale numpy array (uint8, 0-255)
@@ -49,14 +53,46 @@ def to_ink_mask(array, threshold=128):
     return mask
 
 
+def otsu_threshold(array, min_contrast=MIN_CONTRAST):
+    # Pick the threshold automatically (Otsu's method).
+    # Try every grey level t and split the pixels into "dark" (<= t) and
+    # "light" (> t). Choose the t where the two groups are most different
+    # from each other. This works for faint pencil and dim photos, where a
+    # fixed 128 finds no ink at all.
+    #
+    # Returns a value for to_ink_mask (ink = pixels below it).
+    # Returns 0 (= no ink) if the image has no real contrast, so blank
+    # paper is not turned into "ink".
+    hist = np.bincount(array.ravel(), minlength=256).astype(np.float64)
+    levels = np.arange(256)
+
+    count_dark = np.cumsum(hist)
+    count_light = count_dark[-1] - count_dark
+    sum_dark = np.cumsum(hist * levels)
+    sum_light = sum_dark[-1] - sum_dark
+
+    with np.errstate(divide="ignore", invalid="ignore"):
+        mean_dark = sum_dark / count_dark
+        mean_light = sum_light / count_light
+        between = count_dark * count_light * (mean_light - mean_dark) ** 2
+    between = np.nan_to_num(between)
+
+    t = int(np.argmax(between))
+    if between[t] == 0 or mean_light[t] - mean_dark[t] < min_contrast:
+        return 0
+    return t + 1
+
+
 def make_dark_ink(array):
     # Make sure the ink is darker than the background.
     # A normal photo is dark pen on white paper: nothing to do.
     # If the image is light ink on a dark background (like EMNIST),
     # flip it so the rest of the steps always see dark ink.
-    # The border pixels are almost always background, so we check them.
+    # The border pixels are almost always background. If the border is
+    # darker than the image on average, the background is the dark part.
+    # (Comparing with the average, not with 128, also works for dim photos.)
     border = np.concatenate([array[0], array[-1], array[:, 0], array[:, -1]])
-    if border.mean() < 128:
+    if border.mean() < array.mean():
         return 255 - array
     return array
 
@@ -82,12 +118,16 @@ def pad_to_square(array):
     return canvas
 
 
-def preprocess_image(image, size, threshold=128):
+def preprocess_image(image, size, threshold=None):
     """Prepare a raw image for the recognizers.
 
     Steps: grayscale -> dark ink check -> threshold -> crop to ink ->
     invert to white ink on black -> pad to square -> resize into the
     middle box -> scale to 0-1 -> add empty border.
+
+    threshold: None (default) picks it automatically with Otsu's method,
+    so faint or low-contrast handwriting still works. Pass a number
+    (0-255) to use a fixed threshold instead.
 
     Returns a float32 array of shape (size, size). A blank image (no ink
     found) returns all zeros.
@@ -96,16 +136,26 @@ def preprocess_image(image, size, threshold=128):
         raise ValueError(f"size must be a positive integer, got {size!r}")
 
     gray = make_dark_ink(load_grayscale(image))
+    if threshold is None:
+        threshold = otsu_threshold(gray)
     mask = to_ink_mask(gray, threshold)
 
     if not mask.any():
         return np.zeros((size, size), dtype=np.float32)
 
+    # how bright the paper is: the typical non-ink pixel
+    # (white paper is ~255, a dim photo might be ~120)
+    paper = float(np.median(gray[~mask])) if (~mask).any() else 255.0
+
     gray, mask = crop_to_ink(gray, mask)
 
-    # invert: ink becomes bright (close to 1.0), background becomes 0.0
-    # we keep the grey level of ink pixels so stroke edges stay smooth
-    ink = (255 - gray.astype(np.float32)) / 255
+    # invert and stretch: the darkest ink becomes 1.0, paper becomes 0.0.
+    # Measuring from the paper colour (not from pure white) means faint
+    # pencil on grey paper gets the same strong strokes as black pen.
+    # We keep the grey level of ink pixels so stroke edges stay smooth.
+    darkest = float(gray[mask].min())
+    contrast = max(paper - darkest, 1.0)
+    ink = np.clip((paper - gray.astype(np.float32)) / contrast, 0.0, 1.0)
     ink[~mask] = 0.0
 
     square = pad_to_square(ink)

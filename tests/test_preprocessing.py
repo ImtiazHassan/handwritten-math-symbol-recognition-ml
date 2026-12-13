@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 
-from support.preprocessing import preprocess_image, load_grayscale, to_ink_mask
+from support.preprocessing import preprocess_image, load_grayscale, to_ink_mask, otsu_threshold
 
 
 def make_line_image():
@@ -119,3 +119,52 @@ def test_preprocess_image_respects_size():
 def test_preprocess_image_rejects_bad_size(bad_size):
     with pytest.raises(ValueError):
         preprocess_image(make_line_image(), bad_size)
+
+
+# step 4: automatic threshold (Otsu) for faint / low-contrast images
+
+def make_line_image_with(ink, paper):
+    # same line drawing as make_line_image, with chosen grey levels
+    img = Image.new("L", (100, 60), paper)
+    ImageDraw.Draw(img).line([(10, 10), (90, 50)], fill=ink, width=3)
+    return img
+
+
+def test_otsu_threshold_splits_ink_and_paper():
+    arr = load_grayscale(make_line_image_with(ink=170, paper=220))
+    t = otsu_threshold(arr)
+    assert 170 < t <= 220
+    mask = to_ink_mask(arr, t)
+    assert mask[10, 10] and not mask[0, 0]
+
+
+def test_otsu_threshold_returns_zero_for_blank_paper():
+    # grey paper with tiny noise is not handwriting
+    rng = np.random.default_rng(0)
+    paper = rng.integers(200, 210, size=(50, 50), dtype=np.uint8)
+    assert otsu_threshold(paper) == 0
+
+
+def test_faint_pencil_is_found():
+    # light grey pencil on white paper: a fixed threshold of 128 misses it
+    faint = make_line_image_with(ink=170, paper=220)
+    assert not preprocess_image(faint, 28, threshold=128).any()
+
+    out = preprocess_image(faint, 28)
+    expected = preprocess_image(make_line_image(), 28)
+    assert out.max() == pytest.approx(1.0)
+    assert np.abs(out - expected).max() < 0.05
+
+
+def test_dim_photo_is_found():
+    # dark grey paper (dim lighting) with dark ink
+    out = preprocess_image(make_line_image_with(ink=40, paper=110), 28)
+    expected = preprocess_image(make_line_image(), 28)
+    assert out[0, 0] == 0.0                  # paper -> black
+    assert np.abs(out - expected).max() < 0.05
+
+
+def test_blank_grey_paper_returns_zeros():
+    rng = np.random.default_rng(1)
+    paper = rng.integers(180, 195, size=(60, 60), dtype=np.uint8)
+    assert not preprocess_image(paper, 28).any()
