@@ -14,12 +14,6 @@ def make_line_image():
     return img
 
 
-# Placeholder (until preprocess_image is implemented)
-def test_preprocess_image_preserves_placeholder_input():
-    image = object()
-    assert preprocess_image(image) is image
-
-
 # step 1: load_grayscale
 
 def test_load_grayscale_returns_2d_uint8():
@@ -57,3 +51,71 @@ def test_to_ink_mask_respects_threshold():
     grey = np.full((5, 5), 100, dtype=np.uint8)
     assert to_ink_mask(grey, threshold=128).all()
     assert not to_ink_mask(grey, threshold=50).any()
+
+def test_load_grayscale_accepts_numpy_array():
+    arr = load_grayscale(np.full((4, 6, 3), 200, dtype=np.uint8))
+    assert arr.shape == (4, 6)
+    assert (arr == 200).all()
+
+
+def test_load_grayscale_accepts_open_file(tmp_path):
+    # Streamlit gives the app an open file, not a path
+    path = tmp_path / "digit.png"
+    make_line_image().save(path)
+    with open(path, "rb") as f:
+        assert load_grayscale(f).shape == (60, 100)
+
+
+# step 3: preprocess_image (the agreed output format)
+
+def test_preprocess_image_returns_agreed_format():
+    out = preprocess_image(make_line_image(), 28)
+    assert out.shape == (28, 28)
+    assert out.dtype == np.float32
+    assert out.min() >= 0.0
+    assert out.max() == pytest.approx(1.0)
+
+
+def test_preprocess_image_makes_white_ink_on_black():
+    out = preprocess_image(make_line_image(), 28)
+    # corners are background -> black (0.0)
+    assert out[0, 0] == 0.0
+    assert out[-1, -1] == 0.0
+    # the line goes through the centre -> bright ink there
+    assert out[14, 14] > 0.5
+
+
+def test_preprocess_image_centres_the_character():
+    # a small dot in the top-left corner should end up in the middle
+    img = Image.new("L", (100, 100), 255)
+    ImageDraw.Draw(img).rectangle([5, 5, 15, 15], fill=0)
+    out = preprocess_image(img, 28)
+    rows, cols = np.nonzero(out > 0.5)
+    assert abs(rows.mean() - 13.5) < 1.5
+    assert abs(cols.mean() - 13.5) < 1.5
+    # the margin keeps the border empty
+    assert out[0].max() == 0.0 and out[:, 0].max() == 0.0
+
+
+def test_preprocess_image_handles_light_ink_on_dark():
+    # same drawing, colours swapped (like an EMNIST sample)
+    normal = preprocess_image(make_line_image(), 28)
+    inverted_img = Image.fromarray(255 - load_grayscale(make_line_image()))
+    inverted = preprocess_image(inverted_img, 28)
+    assert np.allclose(normal, inverted, atol=1e-5)
+
+
+def test_preprocess_image_blank_returns_zeros():
+    out = preprocess_image(Image.new("L", (50, 50), 255), 28)
+    assert out.shape == (28, 28)
+    assert not out.any()
+
+
+def test_preprocess_image_respects_size():
+    assert preprocess_image(make_line_image(), 45).shape == (45, 45)
+
+
+@pytest.mark.parametrize("bad_size", [0, -5, 2.5, "28", True])
+def test_preprocess_image_rejects_bad_size(bad_size):
+    with pytest.raises(ValueError):
+        preprocess_image(make_line_image(), bad_size)
