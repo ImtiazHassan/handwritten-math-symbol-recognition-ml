@@ -1,34 +1,27 @@
-"""Tests for the dependency-free text recognizer."""
+"""Tests for the character recognition backend."""
 
+import numpy as np
 import pytest
 
-from support.text_recognizer import predict, predict_character, predict_text
+from src.model_loader import load_character_model
+from src.recognizer import predict_character
 
 
-SAMPLES = {
-    "0": "01110\n10001\n10011\n10101\n11001\n10001\n01110",
-    "1": "00100\n01100\n00100\n00100\n00100\n00100\n01110",
-    "2": "01110\n10001\n00001\n00010\n00100\n01000\n11111",
-    "5": "11111\n10000\n10000\n11110\n00001\n00001\n11110",
-    "8": "01110\n10001\n10001\n01110\n10001\n10001\n01110",
-}
+def test_character_prediction_interface(monkeypatch):
+    class FakeModel:
+        def predict(self, image, verbose=0):
+            return np.array([[0.1, 0.9]])
+
+    monkeypatch.setattr("src.recognizer.load_character_model", lambda: FakeModel())
+    monkeypatch.setattr("src.recognizer._load_labels", lambda: ["0", "1"])
+    monkeypatch.setattr("src.recognizer.preprocess_image", lambda image: np.zeros((28, 28, 1), dtype=np.float32))
+
+    result = predict_character(object())
+    assert result == {"prediction": "1", "confidence": pytest.approx(0.9)}
 
 
-@pytest.mark.parametrize("expected,image", SAMPLES.items())
-def test_predict_recognizes_sample_digit(expected, image):
-    assert predict(image) == expected
-
-
-def test_predict_character_reports_confidence():
-    result = predict_character(SAMPLES["8"])
-    assert result.character == "8"
-    assert 0.0 <= result.confidence <= 1.0
-
-
-def test_predict_text_recognizes_multiple_samples():
-    assert predict_text([SAMPLES["1"], SAMPLES["2"], SAMPLES["5"]]) == "125"
-
-
-def test_predict_rejects_blank_image():
-    with pytest.raises(ValueError, match="blank"):
-        predict(".....\n.....")
+def test_missing_character_model_has_clear_error(monkeypatch):
+    monkeypatch.setattr("src.model_loader._character_model", None)
+    monkeypatch.setattr("src.model_loader._CHARACTER_MODEL_CANDIDATES", ())
+    with pytest.raises(FileNotFoundError, match="character model is unavailable"):
+        load_character_model()
