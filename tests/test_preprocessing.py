@@ -168,3 +168,10 @@ def test_blank_grey_paper_returns_zeros():
     rng = np.random.default_rng(1)
     paper = rng.integers(180, 195, size=(60, 60), dtype=np.uint8)
     assert not preprocess_image(paper, 28).any()
+
+
+def test_otsu_threshold_picks_middle_of_gap():
+    # black ink (20) on white paper (250): any threshold between them works,
+    # but the middle keeps soft stroke edges, the bottom edge would lose them
+    arr = load_grayscale(make_line_image_with(ink=20, paper=250))
+    assert 100 < otsu_threshold(arr) < 170

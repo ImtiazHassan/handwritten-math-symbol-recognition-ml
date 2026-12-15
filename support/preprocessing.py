@@ -77,7 +77,11 @@ def otsu_threshold(array, min_contrast=MIN_CONTRAST):
         between = count_dark * count_light * (mean_light - mean_dark) ** 2
     between = np.nan_to_num(between)
 
-    t = int(np.argmax(between))
+    # if there is an empty gap between ink and paper grey levels, every t in
+    # the gap scores the same; take the middle of the gap, not its first
+    # value, so soft (blurry) stroke edges are still counted as ink
+    best = np.flatnonzero(between >= between.max() * (1 - 1e-9))
+    t = int(best[len(best) // 2])
     if between[t] == 0 or mean_light[t] - mean_dark[t] < min_contrast:
         return 0
     return t + 1
