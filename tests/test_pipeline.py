@@ -4,6 +4,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 import pytest
 
+from support import pipeline
 from support.pipeline import run_pipeline
 
 
@@ -22,11 +23,16 @@ def test_pipeline_runs_text_mode():
     assert 0.0 <= float(result["confidence"]) <= 1.0
 
 
-def test_pipeline_runs_math_mode():
+def test_pipeline_runs_math_mode(monkeypatch):
+    monkeypatch.setattr(
+        pipeline,
+        "recognize_math",
+        lambda _image: {"label": "+", "confidence": 0.9},
+    )
     result = run_pipeline(make_digit_sample(), "math")
 
     assert set(result) == {"label", "confidence"}
-    assert isinstance(result["label"], str)
+    assert result["label"] == "+"
     assert 0.0 <= float(result["confidence"]) <= 1.0
 
 

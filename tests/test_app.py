@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 from PIL import Image, ImageDraw
 import pytest
+from streamlit.testing.v1 import AppTest
 
 import app
 
@@ -45,6 +46,25 @@ def test_upload_validation_rejects_extension() -> None:
     assert "Unsupported" in message
 
 
+def test_upload_validation_rejects_corrupt_image() -> None:
+    uploaded = UploadedImage("broken.png", b"not an image")
+
+    valid, message = app.validate_upload(uploaded)
+
+    assert not valid
+    assert "not a valid image" in message
+
+
+def test_upload_validation_rejects_file_over_size_limit() -> None:
+    uploaded = make_upload()
+    uploaded.size = app.MAX_FILE_SIZE_MB * 1024 * 1024 + 1
+
+    valid, message = app.validate_upload(uploaded)
+
+    assert not valid
+    assert "larger than 10 MB" in message
+
+
 def test_local_preprocess_returns_white_ink_on_black_float_array() -> None:
     image = Image.new("L", (96, 96), color=255)
     draw = ImageDraw.Draw(image)
@@ -61,7 +81,8 @@ def test_local_preprocess_returns_white_ink_on_black_float_array() -> None:
 
 
 def test_bundled_math_sample_is_available_and_preprocessable() -> None:
-    assert app.DEMO_IMAGE_PATH.is_file()
+    if not app.DEMO_IMAGE_PATH.is_file():
+        pytest.skip("OffHME sample is generated locally and is not committed")
 
     with Image.open(app.DEMO_IMAGE_PATH) as sample:
         _, _, processed = app.local_preprocess(sample, 28)
@@ -84,6 +105,19 @@ def test_normalize_result_supports_prediction_and_label_keys() -> None:
     assert prediction["confidence"] == 0.95
     assert label["prediction"] == "+"
     assert label["confidence"] == 0.91
+
+
+def test_score_label_distinguishes_template_similarity_from_model_confidence() -> None:
+    assert app.score_label("text") == "Template similarity"
+    assert app.score_label("math") == "Model confidence"
+
+
+def test_copy_result_html_escapes_prediction_content() -> None:
+    markup = app.copy_result_button_html('</button><script>alert("x")</script>')
+
+    assert "Copy result" in markup
+    assert "<script>" not in markup
+    assert "&lt;script&gt;" in markup
 
 
 def test_backend_adapters_are_importable() -> None:
@@ -124,7 +158,64 @@ def test_math_model_status_reports_available_checkpoint(monkeypatch, tmp_path) -
         else None,
     )
 
-    assert app.math_model_status() == ("Ready", "is-ready")
+    assert app.math_model_status() == ("Checkpoint present", "is-ready")
+
+
+def test_streamlit_ui_renders_and_navigates_without_server() -> None:
+    app_test = AppTest.from_file(str(app.ROOT / "app.py"), default_timeout=20).run()
+
+    assert not app_test.exception
+    assert "Recognize Handwriting" in [button.label for button in app_test.button]
+    assert any("Recognition studio" in block.value for block in app_test.markdown)
+
+    app_test.radio[1].set_value("math").run()
+    assert not app_test.exception
+
+    app_test.radio[0].set_value("About").run()
+    assert not app_test.exception
+    assert any("Built for clear handwriting" in block.value for block in app_test.markdown)
+
+
+def test_streamlit_ui_uploads_and_recognizes_text_without_model() -> None:
+    app_test = AppTest.from_file(str(app.ROOT / "app.py"), default_timeout=20).run()
+    recognize_button = next(
+        button for button in app_test.button if button.label == "Recognize Handwriting"
+    )
+    assert recognize_button.disabled
+
+    upload = make_upload()
+    upload.seek(0)
+    app_test.file_uploader[0].set_value(
+        (upload.name, upload.read(), "image/png")
+    ).run()
+    assert not app_test.exception
+    recognize_button = next(
+        button for button in app_test.button if button.label == "Recognize Handwriting"
+    )
+    assert not recognize_button.disabled
+
+    recognize_button.click().run()
+
+    assert not app_test.exception
+    assert any(
+        "Recognized character" in block.value and "Template similarity" in block.value
+        for block in app_test.markdown
+    )
+
+    next(
+        button for button in app_test.button if button.label == "Clear result"
+    ).click().run()
+    assert not app_test.exception
+    assert any("Your result will appear here" in block.value for block in app_test.markdown)
+
+    next(
+        button for button in app_test.button if button.label == "Upload another image"
+    ).click().run()
+    assert not app_test.exception
+    recognize_button = next(
+        button for button in app_test.button if button.label == "Recognize Handwriting"
+    )
+    assert recognize_button.disabled
 
 
 def test_recognize_routes_original_image_and_mode_through_pipeline(monkeypatch) -> None:

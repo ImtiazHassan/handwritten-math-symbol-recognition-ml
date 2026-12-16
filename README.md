@@ -13,6 +13,26 @@ grayscale and threshold previews, recognition mode selection, real backend
 integration, and clear result/error states. It is intended to make the ML
 pipeline easy to demonstrate and use locally.
 
+## Architecture
+
+```text
+Streamlit upload and mode selection
+            │
+            ├── preprocessing preview (original, grayscale, threshold, model input)
+            │
+            └── support.pipeline.run_pipeline(image, mode)
+                         │
+                         ├── support.preprocessing.preprocess_image
+                         ├── support.text_recognizer.predict_character
+                         └── support.math_recognizer.recognize_math
+                                      │
+                                      └── prediction and available score
+```
+
+The app sends the original image and selected mode through the shared pipeline.
+It presents processed views alongside the result and reports backend/model
+errors instead of substituting a mock prediction.
+
 ## Objectives
 
 - Standardize uploaded handwritten images.
@@ -29,10 +49,11 @@ pipeline easy to demonstrate and use locally.
 - PNG, JPG, and JPEG upload support.
 - Image dimensions and 10 MB file-size validation.
 - Text and mathematical-symbol recognition modes.
-- One-click demo from an included OffHME symbol sample.
+- One-click demo from an extracted OffHME sample, when local processed data is available.
 - Grayscale, threshold, and processed-image previews.
 - Loading indicator and graceful backend errors.
-- Prediction and optional confidence display.
+- Prediction and optional score display, labeled as model confidence for math
+  and template similarity for the digit-template text prototype.
 - Copy, clear, and upload-another-image actions.
 - Instructions and team/about sections.
 
@@ -114,7 +135,7 @@ prediction and confidence come from the local model; they are not hardcoded.
 
 ## Installation
 
-Requires Python 3.12.
+Requires Python 3.12 and Streamlit 1.52 or newer.
 
 ```bash
 python -m venv venv
@@ -195,6 +216,15 @@ keys, and confidence is displayed only when a real value is returned.
 - The math model only predicts labels available in its checkpoint.
 - The backend must expose a valid model or model file for real predictions.
 
+## Future work
+
+- Replace the digit-template text prototype with an EMNIST-trained character
+  model and evaluate it on a separate held-out set.
+- Collect consented handwriting from writers outside the training data and
+  report external-writer results separately from OffHME test metrics.
+- Explore symbol segmentation and equation reconstruction only after the
+  isolated-character and isolated-symbol MVP is stable.
+
 ## Team contributions
 
 | Member | ID | Role |
@@ -211,3 +241,9 @@ Run the repository test suite:
 ```bash
 python -m pytest -v
 ```
+
+The test suite does not require the CROHME download or generated model
+checkpoint. Unit tests use deterministic model outputs; the local bundled
+sample check is skipped when processed OffHME data is unavailable. An
+in-process UI test exercises upload and text recognition without starting a
+Streamlit server or requiring the math checkpoint.

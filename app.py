@@ -79,7 +79,7 @@ def math_model_status() -> tuple[str, str]:
     if model_path is None or not Path(model_path).is_file():
         return "Model file missing", "is-unavailable"
 
-    return "Ready", "is-ready"
+    return "Checkpoint present", "is-ready"
 
 
 def pil_to_rgb(image: Image.Image) -> Image.Image:
@@ -232,6 +232,21 @@ def normalize_result(result: Any, mode: str) -> dict[str, Any]:
     }
 
 
+def score_label(mode: str) -> str:
+    return "Template similarity" if mode == "text" else "Model confidence"
+
+
+def copy_result_button_html(prediction: str) -> str:
+    copied_text = html.escape(json.dumps(str(prediction), ensure_ascii=False), quote=True)
+    return f"""
+        <button style="width:100%;height:44px;border:1px solid rgba(255,151,255,.5);
+        border-radius:10px;background:linear-gradient(110deg,#a709db,#d21cff 55%,#9238ff);
+        color:#fff;font-weight:700;cursor:pointer"
+        type="button" onclick="navigator.clipboard.writeText({copied_text})">
+        Copy result</button>
+    """
+
+
 def recognize(image: Image.Image, mode: str) -> tuple[dict[str, Any], np.ndarray, np.ndarray]:
     size = 28
     gray, threshold, processed = run_backend_preprocess(image, size)
@@ -242,10 +257,6 @@ def recognize(image: Image.Image, mode: str) -> tuple[dict[str, Any], np.ndarray
         try:
             raw_result = pipeline(image, mode)
             return normalize_result(raw_result, mode), threshold, processed
-        except ValueError as exc:
-            if "mode must be" in str(exc):
-                raise
-            raise
         except (FileNotFoundError, ImportError, ModuleNotFoundError) as exc:
             raise RuntimeError(
                 "The recognition model is missing or unavailable. "
@@ -300,18 +311,25 @@ def render_result(result: dict[str, Any], original: Image.Image, processed: np.n
     left, right = st.columns([1.35, 1], gap="large")
     with left:
         prediction = html.escape(str(result["prediction"]))
+        score_title = score_label(result["mode"])
+        score = result["confidence"]
+        score_text = (
+            f"<p class='confidence-label'>{score_title} <strong>{score:.1%}</strong></p>"
+            if score is not None
+            else "<p class='confidence-label'>Score not provided by the backend</p>"
+        )
         st.markdown(
             f"""
             <div class="result-card">
               <p class="result-label">Recognized {("character" if result["mode"] == "text" else "symbol")}</p>
               <div class="result-value">{prediction}</div>
-              {"<p class='confidence-label'>Confidence <strong>" + f'{result["confidence"]:.1%}' + "</strong></p>" if result["confidence"] is not None else "<p class='confidence-label'>Confidence not provided by the model</p>"}
+              {score_text}
             </div>
             """,
             unsafe_allow_html=True,
         )
-        if result["confidence"] is not None:
-            st.progress(result["confidence"])
+        if score is not None:
+            st.progress(score)
 
     with right:
         st.markdown(
@@ -373,7 +391,7 @@ def recognition_page() -> None:
           <div class="hero-content">
             <p class="hero-pill"><span>✦</span> HANDWRITING, UNDERSTOOD</p>
             <h1>Write it.<br><span>We’ll recognize it.</span></h1>
-            <p class="subtitle">Meet InkMind AI — turning handwritten characters and math symbols into clear, confident predictions.</p>
+            <p class="subtitle">Meet InkMind AI — explore how machine-learning models interpret handwritten characters and math symbols.</p>
             <div class="hero-tags"><span>TEXT RECOGNITION</span><i>·</i><span>MATH SYMBOLS</span><i>·</i><span>ML POWERED</span></div>
           </div>
         </div>
@@ -387,11 +405,11 @@ def recognition_page() -> None:
             <span class="status-dot {model_status_class}"></span>
             <div>
               <p>MODEL STATUS</p>
-              <strong>Math backend {model_status}</strong>
+              <strong>Math {model_status}</strong>
             </div>
           </div>
           <div class="model-status-stat">
-            <p>HELD-OUT ACCURACY</p>
+            <p>OFFHME TEST ACCURACY</p>
             <strong>96.96%</strong>
           </div>
           <div class="model-status-stat">
@@ -486,6 +504,11 @@ def recognition_page() -> None:
             label_visibility="collapsed",
             horizontal=True,
         )
+        if mode == "text":
+            st.caption(
+                "Text mode currently recognizes digits with built-in templates. "
+                "Its score is shape similarity, not calibrated model confidence."
+            )
 
         recognize_disabled = image is None
         if st.button(
@@ -557,18 +580,8 @@ def recognition_page() -> None:
         with col2:
             if st.session_state.result is not None:
                 prediction = st.session_state.result["prediction"]
-                copied_text = html.escape(
-                    json.dumps(str(prediction), ensure_ascii=False),
-                    quote=True,
-                )
                 st.html(
-                    f"""
-                    <button style="width:100%;height:44px;border:1px solid #dce1ea;
-                    border-radius:10px;background:white;color:#17233c;font-weight:700;
-                    cursor:pointer" type="button"
-                    onclick="navigator.clipboard.writeText({copied_text})">
-                    Copy result</button>
-                    """,
+                    copy_result_button_html(prediction),
                     unsafe_allow_javascript=True,
                 )
 

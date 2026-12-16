@@ -2,16 +2,17 @@
 
 import csv
 import json
-import subprocess
 import sys
-from pathlib import Path
 
 import numpy as np
 import pytest
+import torch
 from PIL import Image
 from PIL import ImageDraw
 
-from support.math_recognizer import recognize_math, supported_labels, INPUT_SIZE
+from support import math_recognizer
+from support.math_recognizer import recognize_math, INPUT_SIZE
+from training import evaluate_math_samples
 from training.evaluate_math_samples import (
     preprocess_symbol,
     summarize_metrics,
@@ -20,12 +21,27 @@ from training.evaluate_math_samples import (
 from training.extract_offhme_symbols import normalized_crop, split_sources
 
 
-def test_valid_image():
+@pytest.fixture
+def stub_math_model(monkeypatch):
+    class FixedLogitModel:
+        def __call__(self, _image):
+            return torch.tensor([[0.0, 2.0]], dtype=torch.float32)
+
+    model = FixedLogitModel()
+    monkeypatch.setattr(
+        math_recognizer,
+        "_load_model",
+        lambda: (model, ("+", "=")),
+    )
+    return model
+
+
+def test_valid_image(stub_math_model):
     image = np.zeros((INPUT_SIZE, INPUT_SIZE), dtype=np.float32)
     result = recognize_math(image)
 
     assert isinstance(result, dict)
-    assert isinstance(result["label"], str)
+    assert result["label"] == "="
     assert isinstance(result["confidence"], float)
 
 
@@ -65,7 +81,7 @@ def test_pixels_out_of_range(value):
         recognize_math(image)
 
 
-def test_prediction_has_supported_shape():
+def test_prediction_has_supported_shape(stub_math_model):
     image = np.zeros((INPUT_SIZE, INPUT_SIZE), dtype=np.float32)
     result = recognize_math(image)
 
@@ -157,7 +173,9 @@ def test_external_evaluation_rejects_unsupported_expected_labels():
         validate_expected_labels(["+", r"\div"], ("+", "-", "="))
 
 
-def test_external_evaluator_writes_report_from_manifest_relative_image(tmp_path):
+def test_external_evaluator_writes_report_from_manifest_relative_image(
+    tmp_path, monkeypatch
+):
     sample_path = tmp_path / "sample.png"
     sample = Image.new("L", (64, 64), color=255)
     ImageDraw.Draw(sample).ellipse((20, 12, 44, 52), fill=0)
@@ -166,27 +184,27 @@ def test_external_evaluator_writes_report_from_manifest_relative_image(tmp_path)
     with manifest_path.open("w", newline="", encoding="utf-8") as manifest_file:
         writer = csv.writer(manifest_file)
         writer.writerow(["crop", "label"])
-        writer.writerow([sample_path.name, supported_labels()[0]])
+        writer.writerow([sample_path.name, "+"])
 
     report_path = tmp_path / "report.json"
-    project_root = Path(__file__).resolve().parents[1]
-    script_path = project_root / "training" / "evaluate_math_samples.py"
-    subprocess.run(
-        [
-            sys.executable,
-            str(script_path),
-            "--manifest",
-            str(manifest_path),
-            "--output",
-            str(report_path),
-        ],
-        cwd=project_root,
-        check=True,
-        capture_output=True,
-        text=True,
+    monkeypatch.setattr(sys, "argv", [
+        "evaluate_math_samples.py",
+        "--manifest",
+        str(manifest_path),
+        "--output",
+        str(report_path),
+    ])
+    monkeypatch.setattr(evaluate_math_samples, "supported_labels", lambda: ("+",))
+    monkeypatch.setattr(
+        evaluate_math_samples,
+        "recognize_math",
+        lambda _image: {"label": "+", "confidence": 0.9},
     )
+
+    evaluate_math_samples.main()
 
     report = json.loads(report_path.read_text(encoding="utf-8"))
     assert report["sample_count"] == 1
-    assert report["predictions"][0]["expected"] == supported_labels()[0]
+    assert report["predictions"][0]["expected"] == "+"
+    assert report["predictions"][0]["predicted"] == "+"
     assert "confusion_matrix" in report
