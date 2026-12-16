@@ -69,18 +69,48 @@ pipeline easy to demonstrate and use locally.
 ├── models/
 │   └── math_symbol_cnn.pt
 ├── data/
+│   └── README.md
 ├── tests/
 ├── training/
+├── docs/
+│   ├── math_model_baseline.md
+│   └── screenshots/
+│       └── inkmind-math-demo.png
 ├── README.md
 └── requirements.txt
 ```
 
 ## Dataset information
 
-The text recognizer currently uses a dependency-free digit-template prototype.
-The mathematical-symbol recognizer uses the prepared OffHME symbol dataset
-and a trained PyTorch CNN. Dataset extraction and evaluation tools are in
-`training/`. Raw and processed data organization is documented in `data/`.
+The math model uses symbol crops from the offline CROHME 2023 OffHME dataset.
+The source-formula split is train/validation/test, so crops from a formula
+image cannot leak across splits. Dataset download instructions, citation, and
+the listed non-commercial share-alike license are documented in
+[`data/README.md`](data/README.md).
+
+The text backend is currently a dependency-free digit-template prototype;
+it is not a trained EMNIST model and it does not recognize complete words.
+The app's text predictions should therefore be treated as a demonstration of
+the integration path, not as measured ML performance.
+
+## Measured math-model results
+
+On the held-out OffHME test split, the 41-class CNN achieved **96.96%**
+accuracy, **96.34%** macro F1, and **96.96%** weighted F1 on 6,710 isolated
+symbol crops. These are dataset-split results, not a claim of accuracy on new
+writers or phone-camera images. Per-class metrics, error analysis, and
+reproduction steps are in [`docs/math_model_baseline.md`](docs/math_model_baseline.md).
+
+External-writer evaluation is still pending real samples and participant
+permission. See the [external-writer evaluation protocol](docs/external-writer-evaluation.md)
+for safe collection, scoring, and reporting instructions.
+
+## App screenshot
+
+The screenshot shows the real bundled math sample after recognition. The
+prediction and confidence come from the local model; they are not hardcoded.
+
+![InkMind AI math recognition demo](docs/screenshots/inkmind-math-demo.png)
 
 ## Installation
 
@@ -101,6 +131,22 @@ Install dependencies:
 ```bash
 pip install -r requirements.txt
 ```
+
+## Prepare the math model
+
+The trained checkpoint is intentionally excluded from version control, so a
+fresh clone needs the CROHME data and a locally generated checkpoint before
+math recognition is available. Follow [`data/README.md`](data/README.md) to
+download the dataset, then run these commands from the project root:
+
+```powershell
+python training\extract_offhme_symbols.py
+python training\train_math_cnn.py --epochs 15 --patience 4 --augment
+```
+
+The training script writes `models/math_symbol_cnn.pt`. Without that file, the
+app will report that the math model is missing; the text prototype remains
+available.
 
 ## Run the application
 
@@ -127,7 +173,8 @@ in the frame for the most reliable result.
 
 ## Backend integration
 
-The UI dynamically adapts to the repository's backend interfaces:
+The UI uses the shared `support.pipeline.run_pipeline` integration when available.
+It dynamically adapts to the repository's backend interfaces:
 
 - Text: `support.text_recognizer.predict_character`
 - Math: `support.math_recognizer.recognize_math`

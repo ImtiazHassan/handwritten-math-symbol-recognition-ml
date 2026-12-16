@@ -1,7 +1,9 @@
 from io import BytesIO
+from types import SimpleNamespace
 
 import numpy as np
 from PIL import Image, ImageDraw
+import pytest
 
 import app
 
@@ -86,6 +88,84 @@ def test_normalize_result_supports_prediction_and_label_keys() -> None:
 
 def test_backend_adapters_are_importable() -> None:
     backends = app.get_backends()
+    assert callable(backends["pipeline"])
     assert callable(backends["preprocess"])
     assert callable(backends["text"])
     assert callable(backends["math"])
+
+
+def test_math_model_status_reports_missing_checkpoint(monkeypatch, tmp_path) -> None:
+    checkpoint = tmp_path / "math_symbol_cnn.pt"
+    monkeypatch.setattr(
+        app,
+        "optional_import",
+        lambda module_name: SimpleNamespace(
+            recognize_math=lambda image: image,
+            MODEL_PATH=checkpoint,
+        )
+        if module_name == "support.math_recognizer"
+        else None,
+    )
+
+    assert app.math_model_status() == ("Model file missing", "is-unavailable")
+
+
+def test_math_model_status_reports_available_checkpoint(monkeypatch, tmp_path) -> None:
+    checkpoint = tmp_path / "math_symbol_cnn.pt"
+    checkpoint.touch()
+    monkeypatch.setattr(
+        app,
+        "optional_import",
+        lambda module_name: SimpleNamespace(
+            recognize_math=lambda image: image,
+            MODEL_PATH=checkpoint,
+        )
+        if module_name == "support.math_recognizer"
+        else None,
+    )
+
+    assert app.math_model_status() == ("Ready", "is-ready")
+
+
+def test_recognize_routes_original_image_and_mode_through_pipeline(monkeypatch) -> None:
+    image = Image.new("RGB", (96, 96))
+    expected_processed = np.ones((28, 28), dtype=np.float32)
+    calls = []
+
+    def run_pipeline(input_image, mode):
+        calls.append((input_image, mode))
+        return {"label": "+", "confidence": 0.75}
+
+    monkeypatch.setattr(app, "run_backend_preprocess", lambda *_: (
+        np.zeros((96, 96), dtype=np.uint8),
+        np.zeros((96, 96), dtype=np.uint8),
+        expected_processed,
+    ))
+    monkeypatch.setattr(app, "get_backends", lambda: {"pipeline": run_pipeline})
+
+    result, threshold, processed = app.recognize(image, "math")
+
+    assert result == {"prediction": "+", "confidence": 0.75, "mode": "math"}
+    assert calls == [(image, "math")]
+    assert threshold.shape == (96, 96)
+    assert processed is expected_processed
+
+
+def test_recognize_translates_missing_pipeline_model(monkeypatch) -> None:
+    monkeypatch.setattr(
+        app,
+        "run_backend_preprocess",
+        lambda *_: (
+            np.zeros((28, 28), dtype=np.uint8),
+            np.zeros((28, 28), dtype=np.uint8),
+            np.zeros((28, 28), dtype=np.float32),
+        ),
+    )
+
+    def run_pipeline(_image, _mode):
+        raise FileNotFoundError("missing checkpoint")
+
+    monkeypatch.setattr(app, "get_backends", lambda: {"pipeline": run_pipeline})
+
+    with pytest.raises(RuntimeError, match="recognition model is missing"):
+        app.recognize(Image.new("RGB", (28, 28)), "math")

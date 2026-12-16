@@ -626,6 +626,11 @@ h4 {
   box-shadow: 0 0 0 5px rgba(97, 223, 161, 0.09), 0 0 16px rgba(97, 223, 161, 0.5);
 }
 
+.status-dot.is-unavailable {
+  background: #ff8291;
+  box-shadow: 0 0 0 5px rgba(255, 130, 145, 0.09), 0 0 16px rgba(255, 130, 145, 0.45);
+}
+
 .workspace-intro .eyebrow {
   margin: 0 0 6px;
   color: #dc54ff !important;

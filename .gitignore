@@ -11,3 +11,5 @@ models/*
 !models/README.md
 docs/screenshots/*
 !docs/screenshots/.gitkeep
+!docs/screenshots/README.md
+!docs/screenshots/inkmind-math-demo.png

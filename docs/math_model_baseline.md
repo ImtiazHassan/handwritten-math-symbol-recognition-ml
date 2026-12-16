@@ -51,6 +51,10 @@ The crops, metadata, evaluation JSON, and confusion matrix are generated under t
 
 ## Testing with handwriting outside the dataset
 
+Follow the [external-writer evaluation protocol](external-writer-evaluation.md)
+for participant permissions, collection guidance, a manifest template, and
+responsible reporting. No external-writer results are currently available.
+
 Create a CSV manifest with one isolated symbol image and its true label per row:
 
 ```text

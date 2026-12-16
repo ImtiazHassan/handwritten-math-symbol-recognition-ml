@@ -45,6 +45,7 @@ def optional_import(module_name: str) -> Any | None:
 @st.cache_resource
 def get_backends() -> dict[str, Any]:
     src = optional_import("src")
+    pipeline = optional_import("support.pipeline")
     support = {
         "preprocessing": optional_import("support.preprocessing"),
         "text": optional_import("support.text_recognizer"),
@@ -56,6 +57,7 @@ def get_backends() -> dict[str, Any]:
     src_math = optional_import("src.math_recognizer") if src else None
 
     return {
+        "pipeline": getattr(pipeline, "run_pipeline", None),
         "preprocess": getattr(src_preprocess, "preprocess_image", None)
         if src_preprocess
         else getattr(support["preprocessing"], "preprocess_image", None),
@@ -66,6 +68,18 @@ def get_backends() -> dict[str, Any]:
         if src_math
         else getattr(support["math"], "recognize_math", None),
     }
+
+
+def math_model_status() -> tuple[str, str]:
+    module = optional_import("support.math_recognizer")
+    if module is None or not callable(getattr(module, "recognize_math", None)):
+        return "Unavailable", "is-unavailable"
+
+    model_path = getattr(module, "MODEL_PATH", None)
+    if model_path is None or not Path(model_path).is_file():
+        return "Model file missing", "is-unavailable"
+
+    return "Ready", "is-ready"
 
 
 def pil_to_rgb(image: Image.Image) -> Image.Image:
@@ -223,6 +237,21 @@ def recognize(image: Image.Image, mode: str) -> tuple[dict[str, Any], np.ndarray
     gray, threshold, processed = run_backend_preprocess(image, size)
 
     backends = get_backends()
+    pipeline = backends["pipeline"]
+    if pipeline is not None:
+        try:
+            raw_result = pipeline(image, mode)
+            return normalize_result(raw_result, mode), threshold, processed
+        except ValueError as exc:
+            if "mode must be" in str(exc):
+                raise
+            raise
+        except (FileNotFoundError, ImportError, ModuleNotFoundError) as exc:
+            raise RuntimeError(
+                "The recognition model is missing or unavailable. "
+                "Please verify that the trained model files are present."
+            ) from exc
+
     if mode == "text":
         function = backends["text"]
         if function is None:
@@ -335,6 +364,7 @@ def top_navigation() -> None:
 
 
 def recognition_page() -> None:
+    model_status, model_status_class = math_model_status()
     st.markdown(
         """
         <div class="hero">
@@ -351,13 +381,13 @@ def recognition_page() -> None:
         unsafe_allow_html=True,
     )
     st.markdown(
-        """
+        f"""
         <div class="model-status-strip">
           <div class="model-status-main">
-            <span class="status-dot"></span>
+            <span class="status-dot {model_status_class}"></span>
             <div>
               <p>MODEL STATUS</p>
-              <strong>Math backend ready</strong>
+              <strong>Math backend {model_status}</strong>
             </div>
           </div>
           <div class="model-status-stat">
