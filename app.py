@@ -358,7 +358,7 @@ def init_state() -> None:
 
 def top_navigation() -> None:
     logo = ROOT / "assets" / "logo.png"
-    brand_column, navigation_column, course_column = st.columns([1.2, 2.2, 1.1])
+    brand_column, navigation_column = st.columns([1.2, 2.2])
     with brand_column:
         logo_column, name_column = st.columns([0.42, 1.2])
         with logo_column:
@@ -376,8 +376,6 @@ def top_navigation() -> None:
             key="page_navigation",
         )
     st.session_state.page = page
-    with course_column:
-        st.markdown('<div class="course-chip">NSU · CSE445</div>', unsafe_allow_html=True)
     st.markdown('<div class="topbar-divider"></div>', unsafe_allow_html=True)
 
 
@@ -589,65 +587,101 @@ def recognition_page() -> None:
 def instructions_page() -> None:
     st.markdown('<div class="page-title"><p class="eyebrow">QUICK GUIDE</p><h1>How to use InkMind</h1></div>', unsafe_allow_html=True)
     steps = [
-        ("1", "Upload", "Choose a clear PNG, JPG, or JPEG image."),
-        ("2", "Select a mode", "Use Text for characters or Math for symbols."),
-        ("3", "Recognize", "The app preprocesses and sends the image to the backend."),
-        ("4", "Review", "Inspect the prediction, confidence, original, and processed views."),
+        ("1", "Add a photo", "Choose one clear character or symbol."),
+        ("2", "Choose a mode", "Choose Text for a digit or Math for a symbol."),
+        ("3", "Recognize", "Click Recognize Handwriting to see the prediction."),
+        ("4", "Review the result", "Compare it with your image preview."),
     ]
     cols = st.columns(4)
     for col, (number, title, text) in zip(cols, steps):
         with col:
             st.markdown(
-                f'<div class="instruction-card"><span>{number}</span><h3>{title}</h3><p>{text}</p></div>',
+                f"""
+                <div class="instruction-card">
+                  <div class="instruction-step-number">{number}</div>
+                  <div class="instruction-card-title">{title}</div>
+                  <p>{text}</p>
+                </div>
+                """,
                 unsafe_allow_html=True,
             )
 
-    st.markdown("### Tips for better recognition")
-    st.info("Use a plain background, good lighting, and keep the character or symbol isolated and centered.")
-    st.warning("This prototype recognizes isolated inputs. It does not yet parse complete words or multi-symbol equations.")
+    st.markdown("### A few quick tips")
+    st.info("A plain background and one centered character usually work best.")
+    st.warning("InkMind handles one character or symbol at a time, not full words or equations.")
 
 
 def about_page() -> None:
-    st.markdown('<div class="page-title"><p class="eyebrow">ABOUT THE PROJECT</p><h1>Built for clear handwriting</h1></div>', unsafe_allow_html=True)
     st.markdown(
         """
-        <div class="about-card">
-          <h3>InkMind AI</h3>
-          <p>A university machine-learning project for recognizing isolated handwritten
-          characters and mathematical symbols. The interface presents real backend
-          predictions and makes preprocessing stages visible to users.</p>
+        <section class="about-hero">
+          <div class="about-intro">
+            <p class="about-eyebrow">ABOUT INKMIND</p>
+            <div class="about-title" role="heading" aria-level="1">
+              Handwritten digits
+              <span>and symbols.</span>
+            </div>
+            <p class="about-lead">Upload a handwritten digit or math symbol. InkMind prepares the image and shows the model's prediction alongside the original and processed versions.</p>
+            <div class="about-scope"><span></span> One character or symbol per image</div>
+          </div>
+
+          <div class="about-flow">
+            <div class="about-flow-heading">
+              <div>
+                <p class="about-flow-label">RECOGNITION FLOW</p>
+                <div class="about-flow-subtitle">From image to result</div>
+              </div>
+              <div class="about-flow-mark">✦</div>
+            </div>
+            <div class="about-flow-steps">
+              <div class="about-flow-step">
+                <div class="about-flow-number">01</div>
+                <div class="about-flow-copy"><strong>Image</strong><span>A handwritten input</span></div>
+              </div>
+              <div class="about-flow-step">
+                <div class="about-flow-number">02</div>
+                <div class="about-flow-copy"><strong>Prepare</strong><span>Ready it for recognition</span></div>
+              </div>
+              <div class="about-flow-step">
+                <div class="about-flow-number">03</div>
+                <div class="about-flow-copy"><strong>Prediction</strong><span>See the result and image previews</span></div>
+              </div>
+            </div>
+            <div class="about-flow-footer"><span></span> The original and processed views stay visible.</div>
+          </div>
+        </section>
+
+        <div class="about-modes">
+          <div class="about-modes-heading">
+            <div>
+              <p class="about-eyebrow">WHAT IT RECOGNIZES</p>
+              <div class="about-modes-title" role="heading" aria-level="2">Two recognition modes</div>
+            </div>
+            <p>Choose the mode that matches your image.</p>
+          </div>
+          <div class="about-mode-grid">
+            <div class="about-mode-card">
+              <div class="about-mode-icon">0–9</div>
+              <div class="about-mode-copy">
+                <p class="about-mode-label">TEXT MODE</p>
+                <div class="about-mode-title" role="heading" aria-level="3">Handwritten digits</div>
+                <p>For one handwritten digit at a time.</p>
+              </div>
+            </div>
+            <div class="about-mode-card">
+              <div class="about-mode-icon about-mode-icon-symbols">+ −</div>
+              <div class="about-mode-copy">
+                <p class="about-mode-label">MATH MODE</p>
+                <div class="about-mode-title" role="heading" aria-level="3">Mathematical symbols</div>
+                <p>For a single symbol supported by the current model.</p>
+              </div>
+            </div>
+          </div>
+          <p class="about-scope-note"><span></span> Full words and multi-symbol equations are not supported yet.</p>
         </div>
         """,
         unsafe_allow_html=True,
     )
-
-    left, right = st.columns(2)
-    with left:
-        st.markdown("### Technology")
-        st.markdown("- Python\n- Streamlit\n- Pillow\n- OpenCV\n- NumPy\n- PyTorch")
-    with right:
-        st.markdown("### Course")
-        st.markdown("**CSE445 Machine Learning**\n\nNorth South University, Section 7")
-
-    st.markdown("### Team")
-    team = [
-        ("Shidratul Muntaha", "2312328042", "Web application and documentation"),
-        ("Mohammad Imtiaz Hassan", "2321196642", "Preprocessing and integration"),
-        ("Tamanna Islam Sonali", "2312735042", "Mathematical symbol recognition"),
-        ("Ahnaf Akib Ahmed", "2312304642", "Handwritten text recognition"),
-    ]
-    for name, student_id, role in team:
-        st.markdown(
-            f'<div class="team-row"><div><b>{name}</b><br><span>{role}</span></div><code>{student_id}</code></div>',
-            unsafe_allow_html=True,
-        )
-
-    st.markdown("### Limitations")
-    st.caption(
-        "Recognition quality depends on image quality and the trained model's supported classes. "
-        "Low-resolution images, cluttered backgrounds, and complex expressions may reduce accuracy."
-    )
-
 
 st.set_page_config(
     page_title="InkMind AI",

@@ -167,13 +167,46 @@ def test_streamlit_ui_renders_and_navigates_without_server() -> None:
     assert not app_test.exception
     assert "Recognize Handwriting" in [button.label for button in app_test.button]
     assert any("Recognition studio" in block.value for block in app_test.markdown)
+    assert not any("NSU · CSE445" in block.value for block in app_test.markdown)
 
     app_test.radio[1].set_value("math").run()
     assert not app_test.exception
 
+    app_test.radio[0].set_value("How to use").run()
+    instruction_cards = [
+        block.value
+        for block in app_test.markdown
+        if "class=\"instruction-card\"" in block.value
+    ]
+    assert len(instruction_cards) == 4
+    assert any("Add a photo" in card for card in instruction_cards)
+    assert any("Choose Text for a digit or Math for a symbol." in card for card in instruction_cards)
+
     app_test.radio[0].set_value("About").run()
     assert not app_test.exception
-    assert any("Built for clear handwriting" in block.value for block in app_test.markdown)
+    about_content = "\n".join(block.value for block in app_test.markdown)
+    assert "Handwritten digits" in about_content
+    assert "RECOGNITION FLOW" in about_content
+    assert "Two recognition modes" in about_content
+    assert "Full words and multi-symbol equations are not supported yet." in about_content
+    assert not any(
+        detail in about_content
+        for detail in (
+            "Technology",
+            "Course",
+            "Team",
+            "CSE445",
+            "North South University",
+            "Shidratul Muntaha",
+            "2312328042",
+            "Mohammad Imtiaz Hassan",
+            "2321196642",
+            "Tamanna Islam Sonali",
+            "2312735042",
+            "Ahnaf Akib Ahmed",
+            "2312304642",
+        )
+    )
 
 
 def test_streamlit_ui_uploads_and_recognizes_text_without_model() -> None:
