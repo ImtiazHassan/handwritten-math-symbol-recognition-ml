@@ -24,9 +24,12 @@ pipeline easy to demonstrate and use locally.
 ## Features
 
 - Professional responsive Streamlit dashboard.
+- Original dark-purple, neon-accent visual design inspired by modern learning
+  platforms.
 - PNG, JPG, and JPEG upload support.
 - Image dimensions and 10 MB file-size validation.
 - Text and mathematical-symbol recognition modes.
+- One-click demo from an included OffHME symbol sample.
 - Grayscale, threshold, and processed-image previews.
 - Loading indicator and graceful backend errors.
 - Prediction and optional confidence display.
@@ -47,6 +50,8 @@ pipeline easy to demonstrate and use locally.
 ```text
 .
 ├── app.py
+├── .streamlit/
+│   └── config.toml
 ├── styles/
 │   └── style.css
 ├── assets/
@@ -55,8 +60,9 @@ pipeline easy to demonstrate and use locally.
 ├── support/
 │   ├── preprocessing.py
 │   ├── text_recognizer.py
-│   └── math_recognizer.py
-src/
+│   ├── math_recognizer.py
+│   └── pipeline.py
+├── src/
 │   ├── preprocessing.py
 │   ├── recognizer.py
 │   └── math_recognizer.py

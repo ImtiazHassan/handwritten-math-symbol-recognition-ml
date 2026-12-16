@@ -17,6 +17,15 @@ from PIL import Image, ImageOps
 
 ROOT = Path(__file__).resolve().parent
 CSS_PATH = ROOT / "styles" / "style.css"
+DEMO_IMAGE_PATH = (
+    ROOT
+    / "data"
+    / "processed"
+    / "offhme_symbols"
+    / "images"
+    / "000000.png"
+)
+DEMO_LABEL = "2"
 MAX_FILE_SIZE_MB = 10
 ALLOWED_TYPES = ("png", "jpg", "jpeg")
 
@@ -281,12 +290,12 @@ def render_result(result: dict[str, Any], original: Image.Image, processed: np.n
             unsafe_allow_html=True,
         )
         st.markdown("**Original**")
-        st.image(original, use_container_width=True)
+        st.image(original, width="stretch")
         st.markdown("**Processed**")
         display = np.clip(processed * 255.0, 0, 255).astype(np.uint8)
-        st.image(display, use_container_width=True)
+        st.image(display, width="stretch")
 
-    if st.button("Clear result", use_container_width=True):
+    if st.button("Clear result", key="result_card_clear", width="stretch"):
         st.session_state.result = None
         st.rerun()
 
@@ -300,35 +309,78 @@ def init_state() -> None:
     st.session_state.setdefault("processed", None)
 
 
-def sidebar() -> None:
+def top_navigation() -> None:
     logo = ROOT / "assets" / "logo.png"
-    if logo.is_file():
-        st.sidebar.image(str(logo), width=58)
-    st.sidebar.markdown('<div class="brand">InkMind <span>AI</span></div>', unsafe_allow_html=True)
-    st.sidebar.caption("CSE445 • Machine Learning")
-    st.sidebar.markdown("---")
-
-    page = st.sidebar.radio(
-        "Navigation",
-        ["Recognition", "How to use", "About"],
-        index=["Recognition", "How to use", "About"].index(st.session_state.page),
-        label_visibility="collapsed",
-    )
+    brand_column, navigation_column, course_column = st.columns([1.2, 2.2, 1.1])
+    with brand_column:
+        logo_column, name_column = st.columns([0.42, 1.2])
+        with logo_column:
+            if logo.is_file():
+                st.image(str(logo), width=42)
+        with name_column:
+            st.markdown('<div class="brand">InkMind <span>AI</span></div>', unsafe_allow_html=True)
+    with navigation_column:
+        page = st.radio(
+            "Navigation",
+            ["Recognition", "How to use", "About"],
+            index=["Recognition", "How to use", "About"].index(st.session_state.page),
+            label_visibility="collapsed",
+            horizontal=True,
+            key="page_navigation",
+        )
     st.session_state.page = page
-
-    st.sidebar.markdown(
-        '<div class="sidebar-footer">North South University<br><b>Spring 2026</b></div>',
-        unsafe_allow_html=True,
-    )
+    with course_column:
+        st.markdown('<div class="course-chip">NSU · CSE445</div>', unsafe_allow_html=True)
+    st.markdown('<div class="topbar-divider"></div>', unsafe_allow_html=True)
 
 
 def recognition_page() -> None:
     st.markdown(
         """
         <div class="hero">
-          <p class="eyebrow">AI-POWERED RECOGNITION</p>
-          <h1>InkMind AI</h1>
-          <p class="subtitle">Handwritten Text and Mathematical Symbol Recognition</p>
+          <div class="hero-orbit hero-orbit-left"></div>
+          <div class="hero-orbit hero-orbit-right"></div>
+          <div class="hero-content">
+            <p class="hero-pill"><span>✦</span> HANDWRITING, UNDERSTOOD</p>
+            <h1>Write it.<br><span>We’ll recognize it.</span></h1>
+            <p class="subtitle">Meet InkMind AI — turning handwritten characters and math symbols into clear, confident predictions.</p>
+            <div class="hero-tags"><span>TEXT RECOGNITION</span><i>·</i><span>MATH SYMBOLS</span><i>·</i><span>ML POWERED</span></div>
+          </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        """
+        <div class="model-status-strip">
+          <div class="model-status-main">
+            <span class="status-dot"></span>
+            <div>
+              <p>MODEL STATUS</p>
+              <strong>Math backend ready</strong>
+            </div>
+          </div>
+          <div class="model-status-stat">
+            <p>HELD-OUT ACCURACY</p>
+            <strong>96.96%</strong>
+          </div>
+          <div class="model-status-stat">
+            <p>MATH LABELS</p>
+            <strong>41 classes</strong>
+          </div>
+          <div class="model-status-stat">
+            <p>TEXT BACKEND</p>
+            <strong>Prototype</strong>
+          </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        """
+        <div class="workspace-intro">
+          <div><p class="eyebrow">YOUR AI WORKSPACE</p><h2>Recognition studio</h2></div>
+          <p>Upload a sample, choose a mode, and explore how the model reads your writing.</p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -359,13 +411,13 @@ def recognition_page() -> None:
         if image is not None:
             preview_col, details_col = st.columns([1.2, 1])
             with preview_col:
-                st.image(image, use_container_width=True)
+                st.image(image, width="stretch")
             with details_col:
                 st.markdown("**Image ready**")
                 st.caption(f"{image.width} × {image.height} px")
                 st.caption(f"RGB · {image.mode}")
                 st.caption("Max file size: 10 MB")
-                if st.button("Replace / remove", use_container_width=True):
+                if st.button("Replace / remove", width="stretch"):
                     clear_workflow()
                     st.rerun()
         else:
@@ -379,6 +431,21 @@ def recognition_page() -> None:
                 """,
                 unsafe_allow_html=True,
             )
+            if DEMO_IMAGE_PATH.is_file():
+                st.caption("Want to try it first? Use a bundled math-symbol sample.")
+                if st.button(
+                    f"Try sample symbol · {DEMO_LABEL}",
+                    key="load_demo_sample",
+                    width="stretch",
+                ):
+                    try:
+                        with Image.open(DEMO_IMAGE_PATH) as sample:
+                            st.session_state.uploaded = pil_to_rgb(sample)
+                        st.session_state.result = None
+                    except (OSError, ValueError) as exc:
+                        st.error(f"Could not load the bundled sample image: {exc}")
+                    else:
+                        st.rerun()
 
         st.markdown('<div class="section-heading"><span>2 · Recognition mode</span></div>', unsafe_allow_html=True)
         mode = st.radio(
@@ -394,7 +461,7 @@ def recognition_page() -> None:
         if st.button(
             "Recognize Handwriting",
             type="primary",
-            use_container_width=True,
+            width="stretch",
             disabled=recognize_disabled,
         ):
             try:
@@ -420,15 +487,15 @@ def recognition_page() -> None:
             preview_a, preview_b = st.columns(2)
             with preview_a:
                 st.markdown("**Original**")
-                st.image(image, use_container_width=True)
+                st.image(image, width="stretch")
                 st.markdown("**Grayscale**")
-                st.image(gray, use_container_width=True)
+                st.image(gray, width="stretch")
             with preview_b:
                 st.markdown("**Processed**")
                 processed_view = np.clip(processed * 255.0, 0, 255).astype(np.uint8)
-                st.image(processed_view, use_container_width=True)
+                st.image(processed_view, width="stretch")
                 st.markdown("**Threshold**")
-                st.image(threshold, use_container_width=True)
+                st.image(threshold, width="stretch")
         else:
             render_empty_state()
 
@@ -452,27 +519,28 @@ def recognition_page() -> None:
         )
 
     if st.session_state.uploaded is not None:
-        col1, col2, col3 = st.columns(3)
+        col1, col2 = st.columns(2)
         with col1:
-            if st.button("Upload another image", use_container_width=True):
+            if st.button("Upload another image", width="stretch"):
                 clear_workflow()
                 st.rerun()
         with col2:
             if st.session_state.result is not None:
                 prediction = st.session_state.result["prediction"]
-                copied_text = json.dumps(str(prediction), ensure_ascii=False)
-                st.markdown(
-                    f"""
-                    <button class="copy-button" onclick="navigator.clipboard.writeText({copied_text})">
-                      Copy result
-                    </button>
-                    """,
-                    unsafe_allow_html=True,
+                copied_text = html.escape(
+                    json.dumps(str(prediction), ensure_ascii=False),
+                    quote=True,
                 )
-        with col3:
-            if st.session_state.result is not None and st.button("Clear result", use_container_width=True):
-                st.session_state.result = None
-                st.rerun()
+                st.html(
+                    f"""
+                    <button style="width:100%;height:44px;border:1px solid #dce1ea;
+                    border-radius:10px;background:white;color:#17233c;font-weight:700;
+                    cursor:pointer" type="button"
+                    onclick="navigator.clipboard.writeText({copied_text})">
+                    Copy result</button>
+                    """,
+                    unsafe_allow_javascript=True,
+                )
 
 
 def instructions_page() -> None:
@@ -542,12 +610,12 @@ st.set_page_config(
     page_title="InkMind AI",
     page_icon="✦",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="collapsed",
 )
 
 init_state()
 load_css()
-sidebar()
+top_navigation()
 
 if st.session_state.page == "Recognition":
     recognition_page()

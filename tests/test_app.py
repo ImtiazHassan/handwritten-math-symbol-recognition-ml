@@ -58,6 +58,16 @@ def test_local_preprocess_returns_white_ink_on_black_float_array() -> None:
     assert processed.max() > 0.0
 
 
+def test_bundled_math_sample_is_available_and_preprocessable() -> None:
+    assert app.DEMO_IMAGE_PATH.is_file()
+
+    with Image.open(app.DEMO_IMAGE_PATH) as sample:
+        _, _, processed = app.local_preprocess(sample, 28)
+
+    assert processed.shape == (28, 28)
+    assert processed.max() > 0.0
+
+
 def test_normalize_result_supports_prediction_and_label_keys() -> None:
     prediction = app.normalize_result(
         {"prediction": "A", "confidence": 95},
