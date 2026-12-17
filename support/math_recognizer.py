@@ -14,6 +14,23 @@ INPUT_SIZE = 28
 _LABELS_PATH = Path("models/math_labels.json")
 
 
+def _validate_processed_image(image: np.ndarray) -> np.ndarray:
+    if not isinstance(image, np.ndarray):
+        raise TypeError("image must be a NumPy array")
+    if image.shape not in ((INPUT_SIZE, INPUT_SIZE), (INPUT_SIZE, INPUT_SIZE, 1)):
+        raise ValueError(
+            f"Expected shape ({INPUT_SIZE}, {INPUT_SIZE}) or ({INPUT_SIZE}, {INPUT_SIZE}, 1), "
+            f"but received {image.shape}"
+        )
+    if image.dtype != np.float32:
+        raise TypeError("image must have dtype float32")
+    if not np.isfinite(image).all():
+        raise ValueError("image must contain finite values")
+    if np.any(image < 0.0) or np.any(image > 1.0):
+        raise ValueError("pixel values must be between 0.0 and 1.0")
+    return image if image.shape[-1:] == (1,) else image[..., np.newaxis]
+
+
 def predict_symbol(image: object) -> dict:
     """Predict one isolated mathematical symbol using the trained model."""
     model = load_math_model()
@@ -28,7 +45,11 @@ def predict_symbol(image: object) -> dict:
     if not isinstance(labels, list) or not labels:
         raise RuntimeError("math label map must be a non-empty JSON list")
 
-    processed = preprocess_image(image, INPUT_SIZE)
+    if isinstance(image, np.ndarray) and image.shape in ((INPUT_SIZE, INPUT_SIZE), (INPUT_SIZE, INPUT_SIZE, 1)):
+        processed = _validate_processed_image(image)
+    else:
+        processed = preprocess_image(image, INPUT_SIZE)
+
     probabilities = np.asarray(model.predict(processed[np.newaxis, ...], verbose=0))[0]
     if probabilities.size != len(labels):
         raise RuntimeError(
@@ -40,7 +61,10 @@ def predict_symbol(image: object) -> dict:
 
 
 def recognize_math(image: object) -> dict:
-    """Return the agreed math recognition dictionary."""
+    """Validate a processed image and return the model's label interface."""
+    if not isinstance(image, np.ndarray):
+        raise TypeError("image must be a NumPy array")
+    _validate_processed_image(image)
     result = predict_symbol(image)
     return {"label": str(result["prediction"]), "confidence": float(result["confidence"])}
 
