@@ -1,11 +1,23 @@
-"""Backward-compatible text recognition API backed by src.recognizer."""
+"""Text recognition API for the shared support package."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Iterable, Sequence
 
-from src.recognizer import predict_character as _predict_character
+from .recognizer import predict_character as _predict_character
+
+INPUT_SIZE = 28
+
+
+def recognize_text(image: object) -> dict:
+    """Return the agreed text recognition dictionary."""
+    result = _predict_character(image)
+    return {"text": str(result["prediction"]), "confidence": float(result["confidence"])}
+
+
+__all__ = ["INPUT_SIZE", "recognize_text"]
+
 
 # A Bitmap is a grid of True/False values.
 # True means "this cell contains ink"; False means "this cell is background".

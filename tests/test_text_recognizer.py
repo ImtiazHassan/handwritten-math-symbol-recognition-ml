@@ -3,8 +3,8 @@
 import numpy as np
 import pytest
 
-from src.model_loader import load_character_model
-from src.recognizer import predict_character
+from support.model_loader import load_character_model
+from support.recognizer import predict_character
 
 
 def test_character_prediction_interface(monkeypatch):
@@ -12,16 +12,16 @@ def test_character_prediction_interface(monkeypatch):
         def predict(self, image, verbose=0):
             return np.array([[0.1, 0.9]])
 
-    monkeypatch.setattr("src.recognizer.load_character_model", lambda: FakeModel())
-    monkeypatch.setattr("src.recognizer._load_labels", lambda: ["0", "1"])
-    monkeypatch.setattr("src.recognizer.preprocess_image", lambda image: np.zeros((28, 28, 1), dtype=np.float32))
+    monkeypatch.setattr("support.recognizer.load_character_model", lambda: FakeModel())
+    monkeypatch.setattr("support.recognizer._load_labels", lambda: ["0", "1"])
+    monkeypatch.setattr("support.recognizer.preprocess_image", lambda image: np.zeros((28, 28, 1), dtype=np.float32))
 
     result = predict_character(object())
     assert result == {"prediction": "1", "confidence": pytest.approx(0.9)}
 
 
 def test_missing_character_model_has_clear_error(monkeypatch):
-    monkeypatch.setattr("src.model_loader._character_model", None)
-    monkeypatch.setattr("src.model_loader._CHARACTER_MODEL_CANDIDATES", ())
+    monkeypatch.setattr("support.model_loader._character_model", None)
+    monkeypatch.setattr("support.model_loader._CHARACTER_MODEL_CANDIDATES", ())
     with pytest.raises(FileNotFoundError, match="character model is unavailable"):
         load_character_model()

@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from src.preprocessing import preprocess_image
+from support.preprocessing import preprocess_image
 
 
 def test_preprocess_grayscale_image():
@@ -17,6 +17,13 @@ def test_preprocess_grayscale_image():
     assert result.shape == (28, 28, 1)
     assert result.dtype == np.float32
     assert 0.0 <= float(result.min()) <= float(result.max()) <= 1.0
+
+
+def test_preprocess_accepts_integer_size():
+    image = np.full((40, 60, 3), 255, dtype=np.uint8)
+    image[12:28, 20:40] = 0
+    result = preprocess_image(image, 32)
+    assert result.shape == (32, 32, 1)
 
 
 def test_preprocess_numpy_rgb_image():

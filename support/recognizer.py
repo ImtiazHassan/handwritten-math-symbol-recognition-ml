@@ -30,11 +30,7 @@ def _load_labels() -> list[str]:
 
 
 def predict_character(image: object) -> dict:
-    """Predict one isolated handwritten character.
-
-    Returns a dictionary containing the model-derived prediction and softmax
-    confidence. Missing model or label artifacts raise an explicit error.
-    """
+    """Predict one isolated handwritten character."""
     model = load_character_model()
     labels = _load_labels()
     processed = preprocess_image(image)
