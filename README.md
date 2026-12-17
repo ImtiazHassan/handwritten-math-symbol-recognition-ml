@@ -70,35 +70,31 @@ errors instead of substituting a mock prediction.
 
 ```text
 .
-├── app.py
-├── .streamlit/
-│   └── config.toml
-├── styles/
-│   └── style.css
-├── assets/
-│   └── logo.png
-├── screenshots/
+├── main.py
+├── plan.md
+├── README.md
+├── requirements.txt
+├── .gitignore
+├── .github/
+│   └── workflows/
+│       └── tests.yml
 ├── support/
 │   ├── preprocessing.py
 │   ├── text_recognizer.py
 │   ├── math_recognizer.py
 │   └── pipeline.py
-├── src/
-│   ├── preprocessing.py
-│   ├── recognizer.py
-│   └── math_recognizer.py
 ├── models/
-│   └── math_symbol_cnn.pt
+│   └── README.md
 ├── data/
 │   └── README.md
 ├── tests/
-├── training/
 ├── docs/
 │   ├── math_model_baseline.md
+│   ├── architecture.md
+│   ├── weekly-progress.md
 │   └── screenshots/
-│       └── inkmind-math-demo.png
-├── README.md
-└── requirements.txt
+├── examples/
+└── others/
 ```
 
 ## Dataset information
@@ -126,13 +122,6 @@ External-writer evaluation is still pending real samples and participant
 permission. See the [external-writer evaluation protocol](docs/external-writer-evaluation.md)
 for safe collection, scoring, and reporting instructions.
 
-## App screenshot
-
-The screenshot shows the real bundled math sample after recognition. The
-prediction and confidence come from the local model; they are not hardcoded.
-
-![InkMind AI math recognition demo](docs/screenshots/inkmind-math-demo.png)
-
 ## Installation
 
 Requires Python 3.12 and Streamlit 1.52 or newer.
@@ -157,24 +146,17 @@ pip install -r requirements.txt
 
 The trained checkpoint is intentionally excluded from version control, so a
 fresh clone needs the CROHME data and a locally generated checkpoint before
-math recognition is available. Follow [`data/README.md`](data/README.md) to
-download the dataset, then run these commands from the project root:
-
-```powershell
-python training\extract_offhme_symbols.py
-python training\train_math_cnn.py --epochs 15 --patience 4 --augment
-```
-
-The training script writes `models/math_symbol_cnn.pt`. Without that file, the
-app will report that the math model is missing; the text prototype remains
-available.
+math recognition is available. Follow [`data/README.md`](data/README.md) for
+dataset acquisition and model preparation. The checkpoint must be saved as
+`models/math_symbol_cnn.pt`. Without that file, the app reports that the math
+model is missing; the text prototype remains available.
 
 ## Run the application
 
 Run this command from the project root:
 
 ```bash
-streamlit run app.py
+streamlit run main.py
 ```
 
 Open the local URL printed by Streamlit, normally
@@ -201,10 +183,8 @@ It dynamically adapts to the repository's backend interfaces:
 - Math: `support.math_recognizer.recognize_math`
 - Preprocessing: `support.preprocessing.preprocess_image` when usable
 
-It also checks for optional `src.recognizer.predict_character`,
-`src.math_recognizer.predict_symbol`, and `src.preprocessing.preprocess_image`
-interfaces. Backend dictionaries can provide `prediction`, `label`, or `text`
-keys, and confidence is displayed only when a real value is returned.
+Backend dictionaries can provide `prediction`, `label`, or `text` keys, and
+confidence is displayed only when a real value is returned.
 
 ## Model limitations
 

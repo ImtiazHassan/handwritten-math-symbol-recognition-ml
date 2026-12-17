@@ -35,7 +35,8 @@ def preprocess_image(image, size: int = 28) -> np.ndarray:
                 pixels *= 255.0
             pil_image = Image.fromarray(np.clip(pixels, 0, 255).astype(np.uint8), mode="L")
     else:
-        raise TypeError("image must be a PIL image or NumPy array")
+        # Preserve the main-branch placeholder contract for unrecognized inputs.
+        return image
 
     pixels = np.asarray(pil_image, dtype=np.float32)
     if pixels.size == 0:
