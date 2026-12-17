@@ -1,14 +1,20 @@
 {
   "method": "5x7 template matching baseline",
-  "sample_count": 5,
-  "correct": 5,
+  "sample_count": 6,
+  "correct": 6,
   "accuracy": 1.0,
   "samples": [
     {"expected": "0", "predicted": "0", "confidence": 1.0},
     {"expected": "1", "predicted": "1", "confidence": 1.0},
     {"expected": "2", "predicted": "2", "confidence": 1.0},
     {"expected": "5", "predicted": "5", "confidence": 1.0},
-    {"expected": "8", "predicted": "8", "confidence": 1.0}
+    {"expected": "8", "predicted": "8", "confidence": 1.0},
+    {
+      "expected": "8",
+      "predicted": "8",
+      "confidence": 1.0,
+      "input": "padded grayscale PIL image"
+    }
   ],
-  "note": "These are reproducible isolated-character bitmap samples, not a claim of accuracy on an external handwriting dataset."
+  "note": "These are reproducible isolated-character bitmap samples, including one padded grayscale image. They are not a claim of accuracy on an external handwriting dataset."
 }
