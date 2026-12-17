@@ -1,6 +1,8 @@
 # Trained models
 
-## Math symbol CNN
+Model artifacts are generated locally and are not committed.
+
+## CROHME / OffHME PyTorch math symbol CNN
 
 `math_symbol_cnn.pt` is the checkpoint consumed by `support/math_recognizer.py`. It is generated locally by `training/train_math_cnn.py` and is gitignored because trained model binaries are not committed.
 
@@ -24,3 +26,21 @@ The checkpoint stores the model weights, input size (28×28), class order, best 
 This expands coverage from 10 to 41 classes. Every selected class has at least 200 examples in the extracted dataset; rare labels such as `\\div` are intentionally excluded due to insufficient training examples.
 
 Evaluation JSON and confusion matrix are written to the gitignored `data/processed/offhme_symbols/` directory. The checked-in baseline summary and measured metrics are in [`docs/math_model_baseline.md`](../docs/math_model_baseline.md).
+
+## TensorFlow character model
+
+The character trainer downloads EMNIST through TensorFlow Datasets and writes `character_model.keras` and `character_labels.json`, plus `../results/character_confusion_matrix.png` and `../results/evaluation.txt`.
+
+```bash
+python training/train_model.py --variant balanced --epochs 12
+```
+
+## TensorFlow math symbol model
+
+`training/train_math.py` supports either generated font samples or a folder-based dataset:
+
+```bash
+python training/train_math.py --samples-per-symbol 400 --epochs 15
+```
+
+For real labeled data, place class folders as described in [`data/README.md`](../data/README.md) and pass `--dataset-dir data/math-symbols`. This writes `math_symbol_model.keras`, `math_labels.json`, and `../results/math_evaluation.txt`.
