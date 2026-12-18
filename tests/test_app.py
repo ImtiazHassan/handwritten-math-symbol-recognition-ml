@@ -186,15 +186,15 @@ def test_streamlit_ui_renders_and_navigates_without_server() -> None:
     ]
     assert len(instruction_cards) == 4
     assert any("Add a photo" in card for card in instruction_cards)
-    assert any("Choose Text for a digit or Math for a symbol." in card for card in instruction_cards)
+    assert any("Use English Sentence, Text, or Math." in card for card in instruction_cards)
 
     app_test.radio[0].set_value("About").run()
     assert not app_test.exception
     about_content = "\n".join(block.value for block in app_test.markdown)
     assert "Handwritten digits" in about_content
     assert "RECOGNITION FLOW" in about_content
-    assert "Two recognition modes" in about_content
-    assert "Full words and multi-symbol equations are not supported yet." in about_content
+    assert "Three recognition modes" in about_content
+    assert "Sentence mode reads one line; multi-line pages and equations are not supported." in about_content
     assert not any(
         detail in about_content
         for detail in (
@@ -284,6 +284,41 @@ def test_recognize_routes_original_image_and_mode_through_pipeline(monkeypatch) 
     assert calls == [(image, "math")]
     assert threshold.shape == (96, 96)
     assert processed is expected_processed
+
+
+def test_recognize_sentence_uses_full_line_without_character_preprocessing(monkeypatch) -> None:
+    image = Image.new("RGB", (240, 80), "white")
+    seen = []
+
+    def fake_sentence(image_arg):
+        seen.append(image_arg.size)
+        return "A handwritten sentence."
+
+    monkeypatch.setattr("support.sentence_recognizer.recognize_sentence", fake_sentence)
+    monkeypatch.setattr(app, "run_backend_preprocess", lambda *_: pytest.fail("single-character preprocessing is not used"))
+
+    result, threshold, grayscale = app.recognize(image, "sentence")
+
+    assert result == {"prediction": "A handwritten sentence.", "confidence": None, "mode": "sentence"}
+    assert seen == [(240, 80)]
+    assert threshold.shape == grayscale.shape == (80, 240)
+
+
+def test_streamlit_ui_recognizes_uploaded_sentence(monkeypatch) -> None:
+    monkeypatch.setattr("support.sentence_recognizer.recognize_sentence", lambda _image: "This is a sentence.")
+    for entrypoint in ("app.py", "main.py"):
+        app_test = AppTest.from_file(str(app.ROOT / entrypoint), default_timeout=20).run()
+        mode = next(radio for radio in app_test.radio if radio.label == "Recognition mode")
+        mode.set_value("sentence").run()
+
+        upload = make_upload("sentence.png")
+        upload.seek(0)
+        app_test.file_uploader[0].set_value((upload.name, upload.read(), "image/png")).run()
+        next(button for button in app_test.button if button.label == "Recognize Handwriting").click().run()
+
+        assert not app_test.exception
+        assert any("This is a sentence." in area.value for area in app_test.text_area)
+        assert any(button.label == "Download transcription" for button in app_test.download_button)
 
 
 def test_recognize_translates_missing_pipeline_model(monkeypatch) -> None:

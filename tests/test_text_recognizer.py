@@ -71,3 +71,40 @@ def test_character_model_available_needs_model_and_labels(monkeypatch, tmp_path)
     assert not recognizer.character_model_available()
     labels.write_text('["A"]', encoding="utf-8")
     assert recognizer.character_model_available()
+
+
+def test_sentence_recognizer_uses_beam_search_and_decodes_line(monkeypatch):
+    import torch
+    from PIL import Image, ImageDraw
+    from support import sentence_recognizer
+
+    class FakeProcessor:
+        def __call__(self, *, images, return_tensors):
+            assert images.mode == "RGB"
+            assert return_tensors == "pt"
+            return type("Batch", (), {"pixel_values": torch.zeros((1, 3, 8, 8))})()
+
+        def batch_decode(self, token_ids, skip_special_tokens):
+            assert skip_special_tokens
+            return ["A clear sentence."]
+
+    class FakeModel:
+        def generate(self, pixel_values, **kwargs):
+            assert kwargs == {"num_beams": 4, "max_new_tokens": 128}
+            return torch.tensor([[1, 2]])
+
+    monkeypatch.setattr(
+        sentence_recognizer, "_load_model",
+        lambda: (FakeProcessor(), FakeModel(), torch.device("cpu")),
+    )
+    image = Image.new("L", (40, 20), 255)
+    ImageDraw.Draw(image).line((3, 10, 36, 10), fill=0)
+    assert sentence_recognizer.recognize_sentence(image) == "A clear sentence."
+
+
+def test_sentence_recognizer_rejects_blank_line():
+    from PIL import Image
+    from support.sentence_recognizer import recognize_sentence
+
+    with pytest.raises(ValueError, match="No visible handwriting"):
+        recognize_sentence(Image.new("L", (40, 20), 255))

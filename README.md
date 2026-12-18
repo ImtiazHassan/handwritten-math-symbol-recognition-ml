@@ -1,9 +1,9 @@
 # InkMind AI
 
-## Handwritten Text and Mathematical Symbol Recognition
+## Handwritten English, Characters, and Mathematical Symbols
 
-InkMind AI is a Streamlit application for recognizing isolated handwritten
-characters and mathematical symbols. It is developed as the NSU CSE445
+InkMind AI is a Streamlit application for recognizing handwritten English
+sentence lines, isolated characters, and mathematical symbols. It is developed as the NSU CSE445
 Machine Learning project by a four-member team.
 
 ## Project overview
@@ -20,23 +20,21 @@ Streamlit upload and mode selection
             │
             ├── preprocessing preview (original, grayscale, threshold, model input)
             │
-            └── support.pipeline.run_pipeline(image, mode)
-                         │
-                         ├── support.preprocessing.preprocess_image
-                         ├── support.text_recognizer.predict_character
-                         └── support.math_recognizer.recognize_math
-                                      │
-                                      └── prediction and available score
+            ├── English sentence → support.sentence_recognizer (TrOCR, full line)
+            └── isolated character/symbol → support.pipeline.run_pipeline
+                                             ├── support.text_recognizer
+                                             └── support.math_recognizer
 ```
 
-The app sends the original image and selected mode through the shared pipeline.
-It presents processed views alongside the result and reports backend/model
-errors instead of substituting a mock prediction.
+Sentence mode preserves the uploaded line and runs TrOCR; character and math
+modes use the shared single-symbol pipeline. It presents previews alongside
+results and reports backend/model errors instead of substituting mock output.
 
 ## Objectives
 
 - Standardize uploaded handwritten images.
 - Recognize handwritten text characters with the text backend.
+- Transcribe one handwritten English sentence line with TrOCR.
 - Recognize isolated mathematical symbols with the trained math backend.
 - Present original and preprocessed images.
 - Provide honest loading, missing-model, validation, and result states.
@@ -49,11 +47,14 @@ errors instead of substituting a mock prediction.
 - PNG, JPG, and JPEG upload support, or **draw** a character directly in the
   app (mouse, finger or stylus) — drawings go through the same pipeline.
 - Image dimensions and 10 MB file-size validation.
-- Text and mathematical-symbol recognition modes.
+- Character, English sentence, and mathematical-symbol recognition modes.
+- Full-line English sentence recognition in InkMind using pretrained TrOCR
+  (downloaded once, then run locally).
 - One-click demo from an extracted OffHME sample, when local processed data is available.
 - Grayscale, threshold, and processed-image previews.
 - Loading indicator and graceful backend errors.
-- Prediction with the model's confidence (softmax probability) for both modes.
+- Model confidence for the character and symbol modes. Sentence outputs have
+  no calibrated confidence and remain editable for review.
 - Copy, clear, and upload-another-image actions.
 - Instructions and team/about sections.
 
@@ -65,6 +66,7 @@ errors instead of substituting a mock prediction.
 - OpenCV
 - NumPy
 - PyTorch
+- Transformers (TrOCR)
 
 ## Project structure
 
@@ -209,16 +211,20 @@ Open the local URL printed by Streamlit, normally
 
 ## How to use
 
-1. Upload a clear, isolated handwritten image, or choose **Draw** and write one
-   character in the box.
-2. Choose **Handwritten Text** or **Mathematical Symbol**.
+1. In InkMind, upload one handwritten image.
+2. Choose **English Sentence** for one complete line, **Handwritten Text** for
+   one character, or **Mathematical Symbol** for one math symbol.
 3. Select **Recognize Handwriting**.
-4. Review the prediction, confidence when supplied, original image, and
-   processed preview.
+4. Review the prediction and original/image previews. Sentence results can be
+   edited and downloaded before copying.
 5. Copy or clear the result, or upload another image.
 
-Use a plain background and good lighting. Center one character or symbol
-in the frame for the most reliable result.
+Use a plain background and good lighting. TrOCR is a line-level recognizer,
+fine-tuned on the IAM handwriting dataset; it downloads pretrained weights on
+first use and runs locally afterward. This project has not measured sentence
+accuracy on its own writers or samples. Outputs are not guaranteed, especially
+for faint, overlapping, or unfamiliar handwriting, so review the editable
+transcription before copying.
 
 ## Second app: Chalk & Ink (notes decoder)
 
@@ -292,9 +298,10 @@ confidence is displayed only when a real value is returned.
 
 ## Model limitations
 
-- The text model reads single characters, not whole words, and only the 47
-  EMNIST Balanced classes (lowercase c i j k l m o p s u v w x y z are read as
-  their capitals).
+- The EMNIST text model reads single characters, not whole words, and only the
+  47 EMNIST Balanced classes. English sentence mode uses TrOCR on one line;
+  performance varies by writer and image quality, and no project-specific
+  sentence accuracy result is available yet.
 - The app recognizes isolated characters and symbols, not complete equations.
 - Symbols outside the 90 math classes cannot be predicted; the model answers
   with the closest known shape (e.g. `ρ` → `P`, `ω` → `∞`). `ρ`, `ω` and `÷`

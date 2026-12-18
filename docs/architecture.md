@@ -21,7 +21,17 @@ run_pipeline(image, mode)                            ← Imtiaz, support/pipelin
         │
         ▼
 {"text" or "label": str, "confidence": float}  →  shown in the app
+
+InkMind English sentence mode:
+one uploaded line → support.sentence_recognizer.recognize_sentence
+                 → pretrained TrOCR sequence generation → editable transcription
 ```
+
+Sentence mode is separate from the shared single-symbol pipeline: it uses the
+uploaded line image directly instead of segmenting it into EMNIST characters.
+The pretrained IAM-fine-tuned model is downloaded and cached on first use, then
+inference is local. Its generated text has no calibrated sentence-level
+confidence, and the project has no independent sentence-level accuracy result.
 
 The app passes the raw image to `run_pipeline`. Math mode preprocesses it in
 the pipeline. Text mode delegates preprocessing to the trained character
