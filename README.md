@@ -138,6 +138,9 @@ Test sets were never used for training or for choosing the model.
   `{ }`, Greek and Latin letters.
 - `×` is weak (F1 0.07): OffHME has 3,399 letter `x` but only 256 `×`, and they
   look almost identical without context.
+- An earlier TensorFlow/Keras EMNIST model (`training/train_model.py`) reached
+  86.16% on the same test split ([`results/evaluation.txt`](results/evaluation.txt));
+  the app uses the PyTorch model above, which scores higher.
 - Full numbers: [`results/text_model_evaluation.json`](results/text_model_evaluation.json),
   [`results/math_model_evaluation.json`](results/math_model_evaluation.json).
 
@@ -295,6 +298,8 @@ confidence is displayed only when a real value is returned.
 
 ## Future work
 
+- Evaluate the EMNIST character model on handwriting from writers outside
+  EMNIST, and fine-tune it on lined-paper photos.
 - Collect consented handwriting from writers outside the training data and
   report external-writer results separately from OffHME test metrics.
 - Explore symbol segmentation and equation reconstruction only after the

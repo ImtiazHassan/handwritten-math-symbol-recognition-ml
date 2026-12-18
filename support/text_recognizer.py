@@ -94,6 +94,8 @@ def recognize_text(image: np.ndarray) -> dict[str, str | float]:
         probabilities = torch.softmax(model(tensor), dim=1)[0]
     index = int(probabilities.argmax().item())
     return {"text": classes[index], "confidence": float(probabilities[index].item())}
+from .recognizer import character_model_available
+from .recognizer import predict_character as _predict_trained_character
 
 # A Bitmap is a grid of True/False values.
 # True means "this cell contains ink"; False means "this cell is background".
@@ -247,7 +249,22 @@ def _template_bitmap(template: Sequence[str]) -> Bitmap:
 
 
 def predict_character(image: object) -> CharacterPrediction:
-    """Recognize one isolated handwritten digit.
+    """Recognize one isolated handwritten character.
+
+    When the trained EMNIST model is present (``models/character_model.keras``
+    and ``models/character_labels.json``), it reads letters and digits and the
+    confidence is its softmax probability. Without it (for example on a fresh
+    clone or in CI), the built-in digit templates below are used instead.
+    ASCII-art inputs always use the templates.
+    """
+    if not isinstance(image, str) and character_model_available():
+        result = _predict_trained_character(image)
+        return CharacterPrediction(str(result["prediction"]), round(float(result["confidence"]), 4))
+    return _predict_with_templates(image)
+
+
+def _predict_with_templates(image: object) -> CharacterPrediction:
+    """Recognize one isolated handwritten digit with the built-in templates.
 
     This is the main recognition function. It does not learn from the input;
     it only compares the input with the ten digit templates above.

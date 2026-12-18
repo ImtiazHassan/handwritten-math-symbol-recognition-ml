@@ -221,3 +221,19 @@ def test_thick_strokes_are_left_alone():
     mask[10:90, 40:60] = True
     ink = mask.astype(np.float32)
     assert thicken_thin_strokes(ink, mask, scale=0.5) is ink
+
+
+# from main (Muntaha): notebook lines must not count as ink
+
+def test_ruled_lines_do_not_shrink_the_letter():
+    # Blue ruled lines are only slightly darker than the paper; they must not
+    # count as ink, or the crop spans the whole page and the letter shrinks.
+    page = Image.new("RGB", (400, 400), (252, 251, 246))
+    draw = ImageDraw.Draw(page)
+    for y in range(40, 400, 70):
+        draw.line([(0, y), (400, y)], fill=(205, 218, 238), width=2)
+    draw.line([(150, 300), (200, 110), (250, 300)], fill=(28, 45, 120), width=12)  # an "A"-like shape
+    result = preprocess_image(page, 28)
+    ink_rows = int((result > 0.3).any(axis=1).sum())
+    # the letter fills the middle 20x20 box (4-pixel border), not a thin strip
+    assert ink_rows >= 18, "the tall letter should fill most of the 20-pixel box"

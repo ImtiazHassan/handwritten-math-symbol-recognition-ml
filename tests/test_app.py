@@ -113,6 +113,11 @@ def test_score_label_is_model_confidence_for_both_trained_models() -> None:
     assert app.score_label("math") == "Model confidence"
 
 
+def test_score_label_uses_model_confidence_with_trained_text_model(monkeypatch) -> None:
+    monkeypatch.setattr(app, "trained_text_model", lambda: True)
+    assert app.score_label("text") == "Model confidence"
+
+
 def test_copy_result_html_escapes_prediction_content() -> None:
     markup = app.copy_result_button_html('</button><script>alert("x")</script>')
 

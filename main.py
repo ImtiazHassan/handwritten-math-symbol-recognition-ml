@@ -257,6 +257,16 @@ def normalize_result(result: Any, mode: str) -> dict[str, Any]:
     }
 
 
+def trained_text_model() -> bool:
+    """True when text mode uses the trained EMNIST model instead of templates."""
+    module = optional_import("support.text_recognizer")
+    check = getattr(module, "character_model_available", None)
+    try:
+        return bool(check()) if callable(check) else False
+    except Exception:
+        return False
+
+
 def score_label(mode: str) -> str:
     return "Model confidence"
 

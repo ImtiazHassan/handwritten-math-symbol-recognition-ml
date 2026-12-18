@@ -35,3 +35,39 @@ def test_text_recognizer_matches_a_builtin_digit_template():
     result = predict_digit(drawing)
     assert result.character == "0"
     assert result.confidence == 1.0
+
+
+def test_text_mode_uses_trained_model_when_available(monkeypatch):
+    from support import text_recognizer
+
+    monkeypatch.setattr(text_recognizer, "character_model_available", lambda: True)
+    monkeypatch.setattr(
+        text_recognizer, "_predict_trained_character", lambda image: {"prediction": "B", "confidence": 0.97}
+    )
+    result = text_recognizer.predict_character(np.zeros((28, 28), dtype=np.float32))
+    assert (result.character, result.confidence) == ("B", 0.97)
+
+
+def test_text_mode_falls_back_to_templates_without_a_model(monkeypatch):
+    from support import text_recognizer
+
+    monkeypatch.setattr(text_recognizer, "character_model_available", lambda: False)
+    monkeypatch.setattr(
+        text_recognizer, "_predict_trained_character", lambda image: pytest.fail("model must not be used")
+    )
+    image = np.zeros((28, 28), dtype=np.float32)
+    image[4:24, 12:16] = 1.0  # a vertical bar
+    assert text_recognizer.predict_character(image).character in "0123456789"
+
+
+def test_character_model_available_needs_model_and_labels(monkeypatch, tmp_path):
+    from support import recognizer
+
+    model, labels = tmp_path / "character_model.keras", tmp_path / "character_labels.json"
+    monkeypatch.setattr("support.model_loader._CHARACTER_MODEL_CANDIDATES", (model,))
+    monkeypatch.setattr(recognizer, "_LABELS_CANDIDATES", (labels,))
+    assert not recognizer.character_model_available()
+    model.write_bytes(b"x")
+    assert not recognizer.character_model_available()
+    labels.write_text('["A"]', encoding="utf-8")
+    assert recognizer.character_model_available()
