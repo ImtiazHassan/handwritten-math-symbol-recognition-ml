@@ -70,7 +70,9 @@ errors instead of substituting a mock prediction.
 
 ```text
 .
-├── main.py
+├── main.py              # InkMind (main app)
+├── app.py               # InkMind module used by tests/test_app.py
+├── chalk_ink.py         # Chalk & Ink notes decoder  →  python chalk_ink.py
 ├── plan.md
 ├── README.md
 ├── requirements.txt
@@ -82,7 +84,12 @@ errors instead of substituting a mock prediction.
 │   ├── preprocessing.py
 │   ├── text_recognizer.py
 │   ├── math_recognizer.py
-│   └── pipeline.py
+│   ├── pipeline.py
+│   ├── document_input.py    # Chalk & Ink: PDF / photo loading and cropping
+│   ├── segmentation.py      # Chalk & Ink: split a line into symbols
+│   ├── note_decoder.py      # Chalk & Ink: modes, decoded line, LaTeX, verdicts
+│   ├── corrections.py       # Chalk & Ink: correction log and CSV export
+│   └── ui_components.py     # Chalk & Ink: HTML pieces
 ├── models/
 │   └── README.md
 ├── data/
@@ -174,6 +181,64 @@ Open the local URL printed by Streamlit, normally
 Use a plain background and good lighting. Center one character or symbol
 in the frame for the most reliable result.
 
+## Second app: Chalk & Ink (notes decoder)
+
+`chalk_ink.py` is a second Streamlit app by Muntaha, built for one situation:
+a student who cannot read the teacher's handwriting on the board or in shared
+notes. It uses the same `run_pipeline` as InkMind and adds line reading,
+PDF input and corrections on top.
+
+```bash
+python chalk_ink.py
+```
+
+This starts it with its own light "notebook and chalkboard" theme, because
+`.streamlit/config.toml` holds InkMind's dark theme. (`streamlit run chalk_ink.py`
+also works, but with the dark theme.)
+
+| Tab | What it does |
+|---|---|
+| **Decode notes** | Upload a **PDF of class notes**, a scan, a **photo of the board** or take a camera photo. Pick the page, crop one line, choose *Text*, *Math* or *Mixed*, and decode it symbol by symbol. |
+| **Check my handwriting** | Write one character, photograph it, say what you meant. The app stamps it **CLEAR**, **READABLE** or **TRY AGAIN**, with tips for look-alike pairs (`1`/`I`, `0`/`O`, `5`/`S`, …) and a legibility score. |
+| **Correction log** | Every confirmed or fixed symbol is logged, with the most common mix-ups and a CSV export. |
+| **How it works** | The pipeline, the models and the limits. |
+
+Features:
+
+- **PDF input**: pages are rendered with pdfium (up to 30 pages, 15 MB).
+- **Line splitting** (`support/segmentation.py`): a cropped line is cut into
+  symbols read left to right. The bars of `=` and the dots of `÷`, `i` and `j`
+  stay together, and wide gaps become spaces between words.
+- **Chalkboard support**: light writing on a dark board is detected and flipped.
+- **Modes** (`support/note_decoder.py`): *Math* uses Sonali's CROHME model
+  (digits, `+ − = x`, brackets, `√ α θ π`, …); *Text* uses the text recognizer;
+  *Mixed* reads with the text recognizer first and asks the math model when
+  the text answer is unsure (below 60 %).
+- **Confidence on every symbol**: unsure symbols are shown as pink sticky notes.
+- **Correct mistakes in place**: type a fix; the decoded line and LaTeX update,
+  and fixes go to the correction log (`support/corrections.py`).
+- **Built-in samples** (`examples/samples/`): a teacher's notes PDF, a
+  chalkboard photo, a student's word and one letter. They are synthetic
+  (drawn in a handwriting-style font) and used for demos only, never for
+  training or evaluation.
+
+| Decoding a line from a teacher's notes PDF | Fixing a mistake |
+|---|---|
+| ![Decode notes](docs/screenshots/decode-notes.png) | ![Correcting a symbol](docs/screenshots/correct-mistakes.png) |
+
+| Chalkboard photo | Check my handwriting | Correction log |
+|---|---|---|
+| ![Chalkboard](docs/screenshots/chalkboard.png) | ![Handwriting check](docs/screenshots/check-handwriting.png) | ![Correction log](docs/screenshots/correction-log.png) |
+
+The Chalk & Ink screenshots were taken before the InkMind merge, when the
+pipeline used an EMNIST CNN trained with `training/train_model.py` and a
+synthetic-font math model. With the current digit-template text prototype
+and the CROHME math checkpoint, the predictions differ. The mistakes visible in
+the screenshots (`+` read as `t`, `1` as `7`) were genuine model errors.
+
+Chalk & Ink limits: one line at a time; no fractions, powers or other 2-D
+layouts; touching (cursive) letters are read as one symbol.
+
 ## Backend integration
 
 The UI uses the shared `support.pipeline.run_pipeline` integration when available.
@@ -209,7 +274,7 @@ confidence is displayed only when a real value is returned.
 
 | Member | ID | Role |
 |---|---|---|
-| Shidratul Muntaha | 2312328042 | Web application and documentation |
+| Shidratul Muntaha | 2312328042 | Web application and documentation; Chalk & Ink app (`chalk_ink.py`), system tests |
 | Mohammad Imtiaz Hassan | 2321196642 | Image preprocessing and integration |
 | Tamanna Islam Sonali | 2312735042 | Mathematical symbol recognition |
 | Ahnaf Akib Ahmed | 2312304642 | Handwritten text recognition |
@@ -227,3 +292,12 @@ checkpoint. Unit tests use deterministic model outputs; the local bundled
 sample check is skipped when processed OffHME data is unavailable. An
 in-process UI test exercises upload and text recognition without starting a
 Streamlit server or requiring the math checkpoint.
+
+Chalk & Ink tests:
+
+| Test file | What it checks |
+|---|---|
+| `tests/test_chalk_ink_app.py` | **System tests** that drive the real Chalk & Ink page: decode a PDF page, chalkboard photo, math mode with LaTeX, single-symbol mode, correction log, handwriting check, missing-model message |
+| `tests/test_system_pipeline.py` | **Whole system**: sample PDF and chalkboard photo → crop → split → real `run_pipeline` and preprocessing → recognizers; every model receives the agreed 28×28 format |
+| `tests/test_document_input.py`, `tests/test_segmentation.py`, `tests/test_note_decoder.py`, `tests/test_corrections.py`, `tests/test_ui_components.py` | PDF/image loading, line splitting, modes and LaTeX, correction log, HTML escaping |
+| `tests/test_train_model.py` | EMNIST images are transposed, not mirrored, and labels are real characters |

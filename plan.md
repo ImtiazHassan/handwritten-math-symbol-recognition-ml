@@ -308,4 +308,4 @@ Update every week (or after each pull request).
 | Ahnaf | Character backend and dataset evaluation | Prototype available; real EMNIST training pending | Dataset/model access |
 | Sonali | Math CNN, symbol mapping, and evaluation | Implemented | External-writer samples |
 | Imtiaz | Interface + `preprocess_image` | Implemented | |
-| Muntaha | Streamlit app, tests, and documentation | Implemented | Real end-user samples |
+| Muntaha | InkMind integration, Chalk & Ink app (`chalk_ink.py`), system tests, documentation | Implemented | Real end-user samples |

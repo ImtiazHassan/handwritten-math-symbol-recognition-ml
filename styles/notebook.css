@@ -1,0 +1,265 @@
+/* Chalk & Ink — notebook paper, a classroom board and sticky notes.
+   Owner: Muntaha. Loaded by main.py through support/ui_components.load_css(). */
+
+@import url("https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Kalam:wght@400;700&display=swap");
+
+:root {
+  --paper: #fbf8ef;
+  --rule: rgba(72, 120, 190, 0.16);
+  --margin: rgba(214, 69, 80, 0.38);
+  --ink: #1f2a44;
+  --ink-blue: #2b59c3;
+  --board: #24392f;
+  --board-dark: #1b2b23;
+  --frame: #8a5a2c;
+  --chalk: #f4f1e6;
+  --note: #fff6a9;
+  --note-low: #ffd9d6;
+  --hand: "Caveat", "Segoe Print", "Comic Sans MS", cursive;
+  --chalk-font: "Kalam", "Segoe Print", "Comic Sans MS", cursive;
+}
+
+/* ---------- paper ---------- */
+.stApp {
+  background-color: var(--paper);
+  background-image:
+    linear-gradient(90deg, transparent 0 58px, var(--margin) 58px 60px, transparent 60px),
+    repeating-linear-gradient(180deg, transparent 0 31px, var(--rule) 31px 32px);
+  background-attachment: fixed;
+}
+[data-testid="stHeader"] { background: transparent; }
+.block-container { padding-top: 2.2rem; max-width: 1080px; }
+
+h1, h2, h3 { color: var(--ink); }
+.pen-title {
+  font-family: var(--hand) !important;
+  font-size: 2.3rem !important;
+  font-weight: 700 !important;
+  color: var(--ink-blue) !important;
+  margin: 0.6rem 0 0.2rem 0 !important;
+  padding: 0 !important;
+}
+.pen-title span[data-heading-text] { font-family: var(--hand) !important; }
+.pen-title .margin-note {
+  font-family: var(--hand) !important;
+  font-size: 1.25rem !important;
+  color: #c2414d !important;
+  margin-left: 0.8rem;
+  font-weight: 500 !important;
+}
+
+/* ---------- chalkboard ---------- */
+.board {
+  position: relative;
+  background:
+    radial-gradient(ellipse at 20% 10%, rgba(255,255,255,0.07), transparent 55%),
+    radial-gradient(ellipse at 80% 90%, rgba(255,255,255,0.05), transparent 50%),
+    linear-gradient(160deg, var(--board), var(--board-dark));
+  border: 12px solid var(--frame);
+  border-radius: 6px;
+  box-shadow: inset 0 0 40px rgba(0,0,0,0.45), 0 6px 0 #5e3b1a, 0 10px 22px rgba(0,0,0,0.25);
+  color: var(--chalk);
+}
+.hero { padding: 1.6rem 2rem 2.2rem 2rem; margin-bottom: 1.2rem; }
+.hero-kicker {
+  font-family: var(--chalk-font);
+  font-size: 0.95rem;
+  letter-spacing: 0.08em;
+  opacity: 0.75;
+  margin: 0;
+}
+.chalk-title {
+  font-family: var(--hand) !important;
+  font-size: 4rem !important;
+  line-height: 1.05 !important;
+  color: var(--chalk) !important;
+  text-shadow: 0 0 2px rgba(255,255,255,0.6), 2px 2px 0 rgba(255,255,255,0.08);
+  margin: 0.2rem 0 0.4rem 0 !important;
+  padding: 0 !important;
+}
+.chalk-sub {
+  font-family: var(--chalk-font);
+  font-size: 1.2rem;
+  max-width: 640px;
+  margin: 0;
+  opacity: 0.92;
+}
+.chalk-tray {
+  position: absolute;
+  left: 8%; right: 8%; bottom: -12px;
+  height: 7px;
+  background: #6d4520;
+  border-radius: 2px;
+}
+.chalk-tray::after {
+  content: "";
+  position: absolute;
+  left: 12%; top: -5px;
+  width: 46px; height: 7px;
+  background: var(--chalk);
+  border-radius: 3px;
+  box-shadow: 70px 0 0 #f7d6e0, 130px 0 0 #cfe6ff;
+}
+
+.result-board { padding: 1.1rem 1.6rem 1.3rem 1.6rem; margin: 0.6rem 0 1rem 0; }
+.chalk-line {
+  font-family: var(--chalk-font);
+  font-size: 2.6rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  word-break: break-word;
+  text-shadow: 0 0 2px rgba(255,255,255,0.5);
+}
+.chalk-caption { font-family: var(--chalk-font); font-size: 0.95rem; opacity: 0.7; }
+
+/* ---------- scenario index cards ---------- */
+.scenarios { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; margin: 0.4rem 0 1.4rem 0; }
+.index-card {
+  position: relative;
+  background: #fff;
+  background-image: linear-gradient(180deg, transparent 0 2.1rem, rgba(214,69,80,0.45) 2.1rem 2.2rem, transparent 2.2rem),
+                    repeating-linear-gradient(180deg, transparent 0 1.45rem, rgba(72,120,190,0.18) 1.45rem 1.5rem);
+  padding: 0.45rem 1.1rem 0.9rem 1.1rem;
+  border-radius: 3px;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.12), 0 10px 18px rgba(0,0,0,0.08);
+  transform: rotate(-0.8deg);
+}
+.index-card.tilt-right { transform: rotate(0.9deg); }
+.index-card h3 { font-family: var(--hand); font-size: 1.65rem; margin: 0 0 0.5rem 0; padding: 0; color: var(--ink); }
+.index-card p { margin: 0 0 0.5rem 0; line-height: 1.5rem; color: #33405e; }
+.card-tag {
+  display: inline-block;
+  font-family: var(--hand);
+  font-size: 1.15rem;
+  color: var(--ink-blue);
+  border-bottom: 2px solid var(--ink-blue);
+}
+.pin {
+  position: absolute; top: -7px; left: 50%;
+  width: 14px; height: 14px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #ff8a8a, #c62828);
+  box-shadow: 0 2px 3px rgba(0,0,0,0.35);
+}
+
+/* ---------- notebook-divider tabs ---------- */
+/* Roles instead of internal class names, so this survives Streamlit updates. */
+.stTabs [role="tablist"] { gap: 0.35rem; border-bottom: 2px solid #d8cfb4; }
+.stTabs [role="tab"] {
+  background: #efe6c9;
+  border-radius: 10px 10px 0 0;
+  padding: 0.3rem 1.1rem 0.1rem 1.1rem !important;
+  border: 1px solid #d8cfb4;
+  border-bottom: none;
+  margin-bottom: -2px;
+}
+.stTabs [role="tab"] p { font-family: var(--hand) !important; font-size: 1.4rem !important; font-weight: 700; color: #5d5233; }
+.stTabs [role="tab"][aria-selected="true"] { background: #fff; border-color: #cdbf95; }
+.stTabs [role="tab"][aria-selected="true"] p { color: var(--ink-blue); }
+.stTabs [role="tab"]:hover p { color: var(--ink-blue); }
+
+/* ---------- sticky-note symbol cards ---------- */
+.sym-strip { display: flex; flex-wrap: wrap; gap: 0.75rem; padding: 0.4rem 0 0.8rem 0; align-items: flex-start; }
+.word-gap { width: 1.2rem; }
+.sym-card {
+  position: relative;
+  width: 112px;
+  background: var(--note);
+  padding: 0.55rem 0.5rem 0.45rem 0.5rem;
+  text-align: center;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.15), 0 6px 10px rgba(0,0,0,0.08);
+  transform: rotate(-1.2deg);
+}
+.sym-card:nth-child(even) { transform: rotate(1.1deg); }
+.sym-card.low { background: var(--note-low); outline: 2px dashed #d64550; }
+.sym-card img { width: 64px; height: 64px; object-fit: contain; background: #fff; border-radius: 3px; image-rendering: auto; }
+.sym-index { position: absolute; top: 2px; left: 6px; font-size: 0.7rem; color: #7a6f4d; }
+.sym-pred { font-family: var(--hand); font-size: 2.1rem; font-weight: 700; line-height: 2.2rem; color: var(--ink); }
+.sym-model { font-size: 0.68rem; color: #7a6f4d; margin-top: 0.15rem; }
+
+/* ---------- ink meter ---------- */
+.ink-meter {
+  position: relative;
+  height: 16px;
+  background: rgba(31,42,68,0.08);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.ink-fill { height: 100%; border-radius: 8px; background: linear-gradient(90deg, #4f7be0, var(--ink-blue)); }
+.ink-meter.mid .ink-fill { background: linear-gradient(90deg, #f2b84b, #d99412); }
+.ink-meter.low .ink-fill { background: linear-gradient(90deg, #ef7a83, #c62f3c); }
+.ink-meter span {
+  position: absolute; inset: 0;
+  font-size: 0.72rem; font-weight: 700; line-height: 16px;
+  color: var(--ink);
+  text-shadow: 0 0 3px #fff;
+}
+
+/* ---------- handwriting check verdict ---------- */
+.verdict {
+  display: flex; gap: 1.2rem; align-items: center;
+  background: #fff;
+  padding: 1rem 1.2rem;
+  border-radius: 4px;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+  margin: 0.4rem 0 0.8rem 0;
+}
+.stamp {
+  flex: 0 0 auto;
+  font-family: "Courier New", monospace;
+  font-weight: 900;
+  font-size: 1.35rem;
+  letter-spacing: 0.12em;
+  padding: 0.45rem 0.8rem;
+  border: 4px double currentColor;
+  border-radius: 8px;
+  transform: rotate(-9deg);
+  opacity: 0.88;
+}
+.verdict.clear .stamp { color: #1f8a4c; }
+.verdict.readable .stamp { color: #c98a0b; }
+.verdict.confused .stamp { color: #c62f3c; }
+.verdict-body { flex: 1 1 auto; min-width: 0; }
+.verdict-read { font-size: 0.95rem; margin-bottom: 0.3rem; }
+.verdict-read b { font-family: var(--hand); font-size: 1.9rem; color: var(--ink-blue); margin-left: 0.3rem; }
+.verdict-head { font-family: var(--hand); font-size: 1.55rem; margin: 0.4rem 0 0.1rem 0; color: var(--ink); }
+.verdict-tip { margin: 0; color: #4b5675; }
+
+.score-badge { display: flex; gap: 0.6rem; margin: 0.2rem 0 0.6rem 0; }
+.score-badge > div {
+  flex: 1;
+  background: #fff;
+  border: 1px solid #e3d9bb;
+  border-radius: 6px;
+  text-align: center;
+  padding: 0.35rem 0.2rem;
+}
+.score-badge b { display: block; font-family: var(--hand); font-size: 1.8rem; line-height: 1.8rem; color: var(--ink-blue); }
+.score-badge span { font-size: 0.75rem; color: #6b7493; text-transform: uppercase; letter-spacing: 0.06em; }
+
+/* ---------- how it works ---------- */
+.steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.6rem; margin: 0.6rem 0 1rem 0; }
+.step {
+  background: #fff;
+  border: 1px solid #e3d9bb;
+  border-radius: 6px;
+  padding: 0.6rem 0.6rem 0.7rem 0.6rem;
+  display: flex; flex-direction: column; gap: 0.2rem;
+}
+.step b { font-family: var(--hand); font-size: 1.35rem; color: var(--ink); }
+.step small { color: #5d6785; line-height: 1.15rem; }
+.step-num {
+  width: 26px; height: 26px; border-radius: 50%;
+  background: var(--ink-blue); color: #fff;
+  font-weight: 700; text-align: center; line-height: 26px;
+}
+
+/* ---------- Streamlit widgets on paper ---------- */
+[data-testid="stFileUploaderDropzone"] { background: rgba(255,255,255,0.75); border: 2px dashed #b9ad8a; }
+[data-testid="stExpander"] details { background: rgba(255,255,255,0.7); }
+.stDownloadButton button, .stButton button { border-radius: 18px; }
+
+@media (max-width: 760px) {
+  .scenarios, .steps { grid-template-columns: 1fr; }
+  .chalk-title { font-size: 2.8rem !important; }
+  .stApp { background-image: repeating-linear-gradient(180deg, transparent 0 31px, var(--rule) 31px 32px); }
+}

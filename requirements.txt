@@ -14,5 +14,9 @@ torchvision>=0.17
 # 1.52 adds st.html(unsafe_allow_javascript=True), used by the Copy result button.
 streamlit>=1.52
 
+# Chalk & Ink app (Muntaha): tables and PDF input
+pandas>=2.0
+pypdfium2>=4.30
+
 # Tests
 pytest>=7.4

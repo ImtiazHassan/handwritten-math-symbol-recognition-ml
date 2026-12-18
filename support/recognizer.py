@@ -29,11 +29,29 @@ def _load_labels() -> list[str]:
     )
 
 
+_INPUT_SIZE = 28
+
+
+def _as_model_input(image: object) -> np.ndarray:
+    """Use an already processed array as is; preprocess anything else.
+
+    ``run_pipeline`` passes arrays that ``preprocess_image`` already produced.
+    Preprocessing them a second time fails (and would invert the colours).
+    """
+    if (
+        isinstance(image, np.ndarray)
+        and image.dtype == np.float32
+        and image.shape in ((_INPUT_SIZE, _INPUT_SIZE), (_INPUT_SIZE, _INPUT_SIZE, 1))
+    ):
+        return image if image.ndim == 3 else image[..., np.newaxis]
+    return preprocess_image(image)
+
+
 def predict_character(image: object) -> dict:
     """Predict one isolated handwritten character."""
     model = load_character_model()
     labels = _load_labels()
-    processed = preprocess_image(image)
+    processed = _as_model_input(image)
 
     probabilities = np.asarray(model.predict(processed[np.newaxis, ...], verbose=0))[0]
     if probabilities.size != len(labels):
