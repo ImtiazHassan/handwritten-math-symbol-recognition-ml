@@ -308,4 +308,4 @@ Update every week (or after each pull request).
 | Ahnaf | Character backend and dataset evaluation | EMNIST Balanced model trained; 86.74% held-out accuracy | External-writer samples |
 | Sonali | Math CNN, symbol mapping, and evaluation | 92-label model trained; 91.28% held-out accuracy | External-writer samples |
 | Imtiaz | Interface + `preprocess_image` | Implemented | |
-| Muntaha | Streamlit app, tests, and documentation | Implemented | Real end-user samples |
+| Muntaha | InkMind integration, Chalk & Ink app (`chalk_ink.py`), system tests, documentation | Implemented | Real end-user samples |

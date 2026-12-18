@@ -9,7 +9,12 @@ data/*
 !data/README.md
 models/*
 !models/README.md
+# the two trained models the app uses are small (3.3 MB), so they are shared
+!models/text_emnist_cnn.pt
+!models/math_symbol_cnn.pt
 docs/screenshots/*
 !docs/screenshots/.gitkeep
 !docs/screenshots/README.md
 !docs/screenshots/inkmind-math-demo.png
+!docs/screenshots/*.png
+try_*.py

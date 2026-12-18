@@ -1,6 +1,24 @@
 # Datasets
 
-The character trainer downloads EMNIST automatically with TensorFlow Datasets. It does not require a manually downloaded archive.
+## EMNIST (text model)
+
+The PyTorch text model (`training/train_text_cnn.py`) uses **EMNIST Balanced**
+(47 classes: digits, capital letters and the lowercase letters a b d e f g h n q r t).
+
+1. Download `gzip.zip` (562 MB) from NIST:
+   <https://biometrics.nist.gov/cs_links/EMNIST/gzip.zip>
+2. Save it as `data/raw/emnist/gzip.zip` (no need to unzip).
+3. From the repository root, run:
+
+   ```bash
+   python training/train_text_cnn.py
+   ```
+
+Cite: Cohen, G., Afshar, S., Tapson, J., & van Schaik, A. (2017). *EMNIST: an
+extension of MNIST to handwritten letters.* arXiv:1702.05373.
+
+(The older TensorFlow trainer `training/train_model.py` downloads EMNIST with
+TensorFlow Datasets instead; the app does not use its output.)
 
 ## CROHME / OffHME math symbols
 
@@ -14,7 +32,14 @@ The math symbol CNN can be trained and evaluated on the **offline CROHME 2023 Of
    python training\extract_offhme_symbols.py
    ```
 
-The extraction script creates symbol crops and `metadata.csv` under the gitignored `data/processed/offhme_symbols/` directory. The source data and generated crops are not committed. The project splits by source formula image with seed 445 (8,000 train, 1,000 validation, 1,000 test), avoiding crops from the same formula crossing splits. The CNN trainer includes labels with at least 100 training crops by default; the exact selected class order is saved in the checkpoint.
+   To train the model the app uses, run instead (it cuts the symbols itself and
+   passes each one through `support/preprocessing.py`):
+
+   ```bash
+   python training/train_math_symbols.py
+   ```
+
+The extraction script creates symbol crops and `metadata.csv` under the gitignored `data/processed/offhme_symbols/` directory. The source data and generated crops are not committed. The project splits by source formula image with seed 445 (8,000 train, 1,000 validation, 1,000 test), avoiding crops from the same formula crossing splits. The expanded CNN uses 41 labels with at least 200 examples each in this release. The exact class order is stored in the checkpoint and listed in [`models/README.md`](../models/README.md).
 
 Please cite the dataset and follow its terms when using it:
 

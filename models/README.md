@@ -1,6 +1,18 @@
 # Trained models
 
-Model artifacts are generated locally and are not committed.
+The two models the app uses are committed (2.3 MB + 1 MB), so the app works
+right after cloning. Other model files are generated locally and not committed.
+
+## Files the app uses
+
+| File | Made by | Classes | Test accuracy |
+|---|---|---|---|
+| `text_emnist_cnn.pt` | `training/train_text_cnn.py` (EMNIST Balanced) | 47 | 89.41% |
+| `math_symbol_cnn.pt` | `training/train_math_symbols.py` (CROHME 2023 OffHME) | 90 | 90.88% |
+
+Both scripts pass every training image through `support/preprocessing.py`
+first, so training images match what the app sends to the models. The class
+order is stored inside each checkpoint. Re-run the scripts only to retrain.
 
 ## CROHME / OffHME PyTorch math symbol CNN
 

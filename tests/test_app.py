@@ -2,6 +2,7 @@ from io import BytesIO
 from types import SimpleNamespace
 
 import numpy as np
+import torch
 from PIL import Image, ImageDraw
 import pytest
 from streamlit.testing.v1 import AppTest
@@ -107,12 +108,13 @@ def test_normalize_result_supports_prediction_and_label_keys() -> None:
     assert label["confidence"] == 0.91
 
 
-def test_score_label_distinguishes_template_similarity_from_model_confidence(monkeypatch) -> None:
-    monkeypatch.setattr(app, "text_model_available", lambda: False)
-    assert app.score_label("text") == "Template similarity"
+def test_score_label_is_model_confidence_for_both_trained_models() -> None:
+    assert app.score_label("text") == "Model confidence"
     assert app.score_label("math") == "Model confidence"
 
-    monkeypatch.setattr(app, "text_model_available", lambda: True)
+
+def test_score_label_uses_model_confidence_with_trained_text_model(monkeypatch) -> None:
+    monkeypatch.setattr(app, "trained_text_model", lambda: True)
     assert app.score_label("text") == "Model confidence"
 
 
@@ -184,15 +186,12 @@ def test_streamlit_ui_renders_and_navigates_without_server() -> None:
     ]
     assert len(instruction_cards) == 4
     assert any("Add a photo" in card for card in instruction_cards)
-    assert any(
-        "Choose Text for a letter or digit, or Math for a symbol." in card
-        for card in instruction_cards
-    )
+    assert any("Choose Text for a digit or Math for a symbol." in card for card in instruction_cards)
 
     app_test.radio[0].set_value("About").run()
     assert not app_test.exception
     about_content = "\n".join(block.value for block in app_test.markdown)
-    assert "Handwritten letters and digits" in about_content
+    assert "Handwritten digits" in about_content
     assert "RECOGNITION FLOW" in about_content
     assert "Two recognition modes" in about_content
     assert "Full words and multi-symbol equations are not supported yet." in about_content
@@ -216,7 +215,12 @@ def test_streamlit_ui_renders_and_navigates_without_server() -> None:
     )
 
 
-def test_streamlit_ui_uploads_and_recognizes_text() -> None:
+def test_streamlit_ui_uploads_and_recognizes_text(monkeypatch) -> None:
+    class FakeTextModel(torch.nn.Module):
+        def forward(self, batch):
+            return torch.tensor([[5.0, 0.0]])
+
+    monkeypatch.setattr("support.text_recognizer._load_model", lambda: (FakeTextModel(), ("7", "A")))
     app_test = AppTest.from_file(str(app.ROOT / "app.py"), default_timeout=20).run()
     recognize_button = next(
         button for button in app_test.button if button.label == "Recognize Handwriting"
@@ -238,8 +242,7 @@ def test_streamlit_ui_uploads_and_recognizes_text() -> None:
 
     assert not app_test.exception
     assert any(
-        "Recognized character" in block.value
-        and ("Template similarity" in block.value or "Model confidence" in block.value)
+        "Recognized character" in block.value and "Model confidence" in block.value
         for block in app_test.markdown
     )
 

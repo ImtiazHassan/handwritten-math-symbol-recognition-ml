@@ -30,6 +30,17 @@ MAX_FILE_SIZE_MB = 10
 ALLOWED_TYPES = ("png", "jpg", "jpeg")
 
 
+# Math labels are LaTeX names in the dataset; show the symbol itself.
+LATEX_SYMBOLS = {
+    r"\alpha": "α", r"\beta": "β", r"\gamma": "γ", r"\Delta": "Δ", r"\mu": "μ",
+    r"\phi": "φ", r"\pi": "π", r"\sigma": "σ", r"\theta": "θ", r"\sqrt": "√",
+    r"\sum": "∑", r"\int": "∫", r"\infty": "∞", r"\times": "×", r"\pm": "±",
+    r"\leq": "≤", r"\geq": "≥", r"\lt": "<", r"\gt": ">", r"\in": "∈",
+    r"\rightarrow": "→", r"\ldots": "…", r"\prime": "′", r"\{": "{", r"\}": "}",
+    "COMMA": ",",
+}
+
+
 def load_css() -> None:
     if CSS_PATH.is_file():
         st.markdown(f"<style>{CSS_PATH.read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
@@ -82,33 +93,29 @@ def math_model_status() -> tuple[str, str]:
     return "Checkpoint present", "is-ready"
 
 
-def math_class_count() -> int | None:
-    module = optional_import("support.math_recognizer")
+def text_model_status() -> str:
+    module = optional_import("support.text_recognizer")
     model_path = getattr(module, "MODEL_PATH", None) if module else None
-    summary = getattr(module, "model_summary", None) if module else None
-    if model_path is None or not Path(model_path).is_file() or not callable(summary):
-        return None
-    return int(summary()["class_count"])
+    if model_path is None or not Path(model_path).is_file():
+        return "Model file missing"
+    return "EMNIST CNN"
 
 
-def math_test_accuracy() -> str:
-    module = optional_import("support.math_recognizer")
-    model_path = getattr(module, "MODEL_PATH", None) if module else None
-    summary = getattr(module, "model_summary", None) if module else None
-    if model_path is None or not Path(model_path).is_file() or not callable(summary):
-        return "Unavailable"
-    accuracy = summary()["test_accuracy"]
-    return f"{float(accuracy):.2%}" if accuracy is not None else "Not reported"
-
-
-def text_model_available() -> bool:
-    module = optional_import("support.recognizer")
-    available = getattr(module, "character_model_available", None) if module else None
-    return bool(available()) if callable(available) else False
-
-
-def text_backend_status() -> str:
-    return "EMNIST Balanced" if text_model_available() else "Digit templates"
+def measured_results(name: str) -> dict[str, str]:
+    """Test accuracy and class count saved by the training script (results/*.json)."""
+    path = ROOT / "results" / name
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    out = {}
+    if "test_accuracy" in data:
+        out["accuracy"] = f"{100 * float(data['test_accuracy']):.2f}%"
+    if "classes" in data:
+        out["classes"] = f"{len(data['classes'])} classes"
+    elif "dataset" in data and "47" in str(data["dataset"]):
+        out["classes"] = "47 classes"
+    return out
 
 
 def pil_to_rgb(image: Image.Image) -> Image.Image:
@@ -143,98 +150,32 @@ def validate_upload(uploaded_file: Any) -> tuple[bool, str]:
 
 
 def local_preprocess(image: Image.Image, size: int = 28) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Create grayscale and threshold previews, plus a recognizer-ready 28x28 array."""
+    """Preview images built with the same code the models use (support/preprocessing.py).
+
+    Returns (grayscale, threshold mask, recognizer-ready size x size array).
+    Raises ValueError when no handwriting is found.
+    """
+    from support import preprocessing as prep
+
     rgb = pil_to_rgb(image)
-    gray = cv2.cvtColor(np.asarray(rgb), cv2.COLOR_RGB2GRAY)
-    gray = np.ascontiguousarray(gray)
-
-    pixels = gray.astype(np.float32)
-    corner_side = max(1, min(gray.shape) // 10)
-    corners = np.concatenate(
-        (
-            pixels[:corner_side, :corner_side].ravel(),
-            pixels[:corner_side, -corner_side:].ravel(),
-            pixels[-corner_side:, :corner_side].ravel(),
-            pixels[-corner_side:, -corner_side:].ravel(),
-        )
-    )
-    background = float(np.median(corners))
-    if background > 127.0:
-        ink_strength = np.clip(background - pixels, 0.0, 255.0)
-    else:
-        ink_strength = np.clip(pixels - background, 0.0, 255.0)
-
-    thresholded = np.where(ink_strength > 24, 255, 0).astype(np.uint8)
-    coords = cv2.findNonZero(thresholded)
-    if coords is None:
-        raise ValueError("No visible handwriting was detected in the image.")
-    x, y, width, height = cv2.boundingRect(coords)
-    crop = np.rint(ink_strength[y : y + height, x : x + width]).astype(np.uint8)
-
-    margin = max(1, round(max(width, height) * 0.1))
-    side = max(width, height) + 2 * margin
-    square = np.zeros((side, side), dtype=np.uint8)
-    y_offset = (side - height) // 2
-    x_offset = (side - width) // 2
-    square[y_offset : y_offset + height, x_offset : x_offset + width] = crop
-    content_size = max(1, size - 4)
-    resized = Image.fromarray(square).resize(
-        (content_size, content_size), Image.Resampling.LANCZOS
-    )
-    centered = np.zeros((size, size), dtype=np.uint8)
-    offset = (size - content_size) // 2
-    centered[offset : offset + content_size, offset : offset + content_size] = np.asarray(resized)
-
-    processed = centered.astype(np.float32) / 255.0
-    return gray, thresholded, processed
+    gray = prep.shrink_large(prep.load_grayscale(rgb))
+    flat = prep.flatten_lighting(gray)
+    work = flat if flat is not None else prep.make_dark_ink(gray)
+    mask = prep.to_ink_mask(work, prep.otsu_threshold(work))
+    if flat is not None and mask.any():
+        mask = prep.remove_specks(mask)
+    threshold = (mask * 255).astype(np.uint8)
+    processed = prep.preprocess_image(rgb, size)
+    return gray, threshold, processed
 
 
 def run_backend_preprocess(image: Image.Image, size: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    gray, threshold, fallback = local_preprocess(image, size)
-    backend = get_backends()["preprocess"]
-    if backend is None:
-        return gray, threshold, fallback
-
+    """Like local_preprocess, but never raises: a blank preview instead of an error."""
     try:
-        signature = inspect.signature(backend)
-        if len(signature.parameters) >= 2:
-            result = backend(image, size)
-        else:
-            result = backend(image)
-    except TypeError:
-        try:
-            result = backend(image)
-        except Exception:
-            return gray, threshold, fallback
-    except Exception:
-        return gray, threshold, fallback
-
-    if isinstance(result, np.ndarray):
-        processed = result
-    elif isinstance(result, Image.Image):
-        if getattr(backend, "__module__", "") == "support.preprocessing" and result is image:
-            return gray, threshold, fallback
-        processed = np.asarray(result.convert("L"), dtype=np.float32)
-        if processed.max() > 1:
-            processed /= 255.0
-    else:
-        return gray, threshold, fallback
-
-    if processed.shape != (size, size):
-        try:
-            processed = cv2.resize(
-                np.asarray(processed, dtype=np.float32),
-                (size, size),
-                interpolation=cv2.INTER_AREA,
-            )
-        except Exception:
-            return gray, threshold, fallback
-
-    if processed.dtype != np.float32:
-        processed = processed.astype(np.float32)
-    if float(np.max(processed)) > 1.0:
-        processed /= 255.0
-    return gray, threshold, np.clip(processed, 0.0, 1.0)
+        return local_preprocess(image, size)
+    except (ValueError, TypeError):
+        gray = np.asarray(pil_to_rgb(image).convert("L"))
+        return gray, np.zeros_like(gray), np.zeros((size, size), dtype=np.float32)
 
 
 def normalize_result(result: Any, mode: str) -> dict[str, Any]:
@@ -250,6 +191,7 @@ def normalize_result(result: Any, mode: str) -> dict[str, Any]:
     if isinstance(prediction, np.generic):
         prediction = prediction.item()
     prediction = str(prediction)
+    prediction = LATEX_SYMBOLS.get(prediction, prediction)
 
     normalized_confidence = None
     if confidence is not None:
@@ -268,8 +210,18 @@ def normalize_result(result: Any, mode: str) -> dict[str, Any]:
     }
 
 
+def trained_text_model() -> bool:
+    """True when text mode uses the trained EMNIST model instead of templates."""
+    module = optional_import("support.text_recognizer")
+    check = getattr(module, "character_model_available", None)
+    try:
+        return bool(check()) if callable(check) else False
+    except Exception:
+        return False
+
+
 def score_label(mode: str) -> str:
-    return "Template similarity" if mode == "text" and not text_model_available() else "Model confidence"
+    return "Model confidence"
 
 
 def copy_result_button_html(prediction: str) -> str:
@@ -417,7 +369,9 @@ def top_navigation() -> None:
 
 def recognition_page() -> None:
     model_status, model_status_class = math_model_status()
-    math_classes = math_class_count()
+    text_status = text_model_status()
+    math_results = measured_results("math_model_evaluation.json")
+    text_results = measured_results("text_model_evaluation.json")
     st.markdown(
         """
         <div class="hero">
@@ -444,16 +398,16 @@ def recognition_page() -> None:
             </div>
           </div>
           <div class="model-status-stat">
-            <p>OFFHME TEST ACCURACY</p>
-            <strong>{math_test_accuracy()}</strong>
+            <p>MATH TEST ACCURACY</p>
+            <strong>{math_results.get("accuracy", "—")}</strong>
           </div>
           <div class="model-status-stat">
             <p>MATH LABELS</p>
-            <strong>{f"{math_classes} classes" if math_classes is not None else "Unavailable"}</strong>
+            <strong>{math_results.get("classes", "—")}</strong>
           </div>
           <div class="model-status-stat">
-            <p>TEXT BACKEND</p>
-            <strong>{text_backend_status()}</strong>
+            <p>TEXT MODEL · TEST ACCURACY</p>
+            <strong>{text_status} · {text_results.get("accuracy", "—")}</strong>
           </div>
         </div>
         """,
@@ -472,13 +426,40 @@ def recognition_page() -> None:
     left, right = st.columns([1.08, 0.92], gap="large")
 
     with left:
-        st.markdown('<div class="section-heading"><span>1 · Upload image</span></div>', unsafe_allow_html=True)
-        uploaded = st.file_uploader(
-            "Choose a PNG, JPG, or JPEG image",
-            type=list(ALLOWED_TYPES),
-            key=f"uploader_{st.session_state.uploader_key}",
+        st.markdown('<div class="section-heading"><span>1 · Upload or draw</span></div>', unsafe_allow_html=True)
+        source = st.radio(
+            "Input",
+            options=["upload", "draw"],
+            format_func=lambda value: "Upload image" if value == "upload" else "Draw",
+            horizontal=True,
             label_visibility="collapsed",
+            key="input_source",
         )
+        if source == "draw":
+            st.caption("Write **one** character or symbol in the box, as big as you can.")
+            from support.draw_canvas import draw_canvas
+
+            drawing = draw_canvas()
+            if drawing is not None and drawing is not st.session_state.get("drawing"):
+                st.session_state.drawing = drawing
+                st.session_state.result = None
+            if drawing is None:
+                st.session_state.drawing = None
+            st.session_state.uploaded = drawing
+        elif st.session_state.get("drawing") is not None:
+            # switched back from drawing to upload: forget the drawing
+            st.session_state.drawing = None
+            st.session_state.uploaded = None
+            st.session_state.result = None
+
+        uploaded = None
+        if source == "upload":
+            uploaded = st.file_uploader(
+                "Choose a PNG, JPG, or JPEG image",
+                type=list(ALLOWED_TYPES),
+                key=f"uploader_{st.session_state.uploader_key}",
+                label_visibility="collapsed",
+            )
 
         if uploaded is not None:
             valid, message = validate_upload(uploaded)
@@ -491,7 +472,9 @@ def recognition_page() -> None:
                 st.session_state.uploaded = image
 
         image = st.session_state.uploaded
-        if image is not None:
+        if source == "draw":
+            pass  # the drawing box is the preview
+        elif image is not None:
             preview_col, details_col = st.columns([1.2, 1])
             with preview_col:
                 st.image(image, width="stretch")
@@ -540,10 +523,10 @@ def recognition_page() -> None:
             horizontal=True,
         )
         if mode == "text":
-            if text_model_available():
-                st.caption("Text mode recognizes one isolated EMNIST Balanced character: digits, uppercase letters, and selected lowercase letters.")
-            else:
-                st.caption("The trained character model is missing. Text mode falls back to simple digit templates; run python training/train_model.py to train it.")
+            st.caption(
+                "Text mode reads one character: digits 0-9, capital letters A-Z and "
+                "the lowercase letters a b d e f g h n q r t (EMNIST Balanced CNN)."
+            )
 
         recognize_disabled = image is None
         if st.button(
@@ -625,7 +608,7 @@ def instructions_page() -> None:
     st.markdown('<div class="page-title"><p class="eyebrow">QUICK GUIDE</p><h1>How to use InkMind</h1></div>', unsafe_allow_html=True)
     steps = [
         ("1", "Add a photo", "Choose one clear character or symbol."),
-        ("2", "Choose a mode", "Choose Text for a letter or digit, or Math for a symbol."),
+        ("2", "Choose a mode", "Choose Text for a digit or Math for a symbol."),
         ("3", "Recognize", "Click Recognize Handwriting to see the prediction."),
         ("4", "Review the result", "Compare it with your image preview."),
     ]
@@ -655,10 +638,10 @@ def about_page() -> None:
           <div class="about-intro">
             <p class="about-eyebrow">ABOUT INKMIND</p>
             <div class="about-title" role="heading" aria-level="1">
-              Handwritten letters and digits
+              Handwritten digits
               <span>and symbols.</span>
             </div>
-            <p class="about-lead">Upload one handwritten letter, digit, or math symbol. InkMind prepares the image and shows the model's prediction alongside the original and processed versions.</p>
+            <p class="about-lead">Upload a handwritten digit or math symbol. InkMind prepares the image and shows the model's prediction alongside the original and processed versions.</p>
             <div class="about-scope"><span></span> One character or symbol per image</div>
           </div>
 
@@ -701,8 +684,8 @@ def about_page() -> None:
               <div class="about-mode-icon">0–9</div>
               <div class="about-mode-copy">
                 <p class="about-mode-label">TEXT MODE</p>
-                <div class="about-mode-title" role="heading" aria-level="3">Handwritten letters and digits</div>
-                <p>For one supported handwritten letter or digit at a time.</p>
+                <div class="about-mode-title" role="heading" aria-level="3">Handwritten digits</div>
+                <p>For one handwritten digit at a time.</p>
               </div>
             </div>
             <div class="about-mode-card">

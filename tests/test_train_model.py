@@ -1,51 +1,32 @@
+"""Guards for the EMNIST data preparation used to train the text model."""
+
+import sys
+from pathlib import Path
+
 import numpy as np
 
-from training.train_model import (
-    EMNIST_BALANCED_LABELS,
-    EMNIST_LETTERS_LABELS,
-    class_mapping,
-    emnist_to_model_format,
-    split_train_validation,
-)
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "training"))
+
+from train_model import BALANCED_LABELS, emnist_to_model_format, label_names  # noqa: E402
 
 
-def test_balanced_label_mapping_uses_actual_emnist_characters():
-    labels, indices = class_mapping("balanced")
-
-    assert labels == EMNIST_BALANCED_LABELS
-    assert len(labels) == 47
-    assert labels[18] == "I"
-    assert labels[46] == "t"
-    assert indices[18] == 18
-
-
-def test_letters_label_mapping_skips_tfds_zero_class():
-    labels, indices = class_mapping("letters")
-
-    assert labels == EMNIST_LETTERS_LABELS
-    assert len(labels) == 26
-    assert indices[1] == 0
-    assert indices[26] == 25
+def test_emnist_images_are_transposed_not_mirrored():
+    # EMNIST stores each image transposed: stored[r, c] == upright[c, r].
+    upright = np.zeros((28, 28), dtype=np.uint8)
+    upright[2:6, 2:20] = 255  # a bar at the top-left
+    stored = upright.T[np.newaxis, :, :, np.newaxis]
+    fixed = emnist_to_model_format(stored)[0, :, :, 0]
+    assert np.array_equal(fixed, upright.astype(np.float32) / 255.0)
 
 
-def test_emnist_format_matches_white_ink_on_black_inference_input():
-    images = np.full((1, 28, 28, 1), 255, dtype=np.uint8)
-    images[0, 10:18, 12:16, 0] = 0
-
-    formatted = emnist_to_model_format(images)
-
-    assert formatted.shape == (1, 28, 28, 1)
-    assert formatted[0, 0, 0, 0] == 0.0
-    assert formatted.max() == 1.0
+def test_balanced_labels_are_characters():
+    labels = label_names("balanced", 47)
+    assert labels[:3] == ["0", "1", "2"]
+    assert labels[10] == "A" and labels[35] == "Z"
+    assert labels[36:] == list("abdefghnqrt")
+    assert len(set(BALANCED_LABELS)) == 47
 
 
-def test_validation_split_is_deterministic_and_stratified():
-    images = np.arange(200).reshape(100, 2)
-    labels = np.repeat(np.arange(2), 50)
-
-    x_train, x_val, y_train, y_val = split_train_validation(images, labels)
-    repeated = split_train_validation(images, labels)
-
-    np.testing.assert_array_equal(x_val, repeated[1])
-    assert np.bincount(y_train).tolist() == [45, 45]
-    assert np.bincount(y_val).tolist() == [5, 5]
+def test_letters_labels():
+    labels = label_names("letters", 37)
+    assert labels[1] == "A" and labels[26] == "Z" and labels[0] == "?"

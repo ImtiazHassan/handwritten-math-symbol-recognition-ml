@@ -7,25 +7,22 @@ from pathlib import Path
 
 import numpy as np
 
+from . import model_loader
 from .model_loader import load_character_model
 from .preprocessing import preprocess_image
 
+_MODEL_DIR = Path(__file__).resolve().parents[1] / "models"
 _LABELS_CANDIDATES = (
-    Path(__file__).resolve().parents[1] / "models" / "character_labels.json",
-    Path(__file__).resolve().parents[1] / "models" / "emnist_labels.json",
+    _MODEL_DIR / "character_labels.json",
+    _MODEL_DIR / "emnist_labels.json",
 )
 
 
 def character_model_available() -> bool:
-    """Return whether a character model and matching label map are present."""
-    model_paths = (
-        Path(__file__).resolve().parents[1] / "models" / "character_model.keras",
-        Path(__file__).resolve().parents[1] / "models" / "emnist_cnn.keras",
-    )
-    return any(
-        model_path.is_file() and label_path.is_file()
-        for model_path, label_path in zip(model_paths, _LABELS_CANDIDATES)
-    )
+    """Return True when a trained character model and its label map are present."""
+    has_model = any(path.is_file() for path in model_loader._CHARACTER_MODEL_CANDIDATES)
+    has_labels = any(path.is_file() for path in _LABELS_CANDIDATES)
+    return has_model and has_labels
 
 
 def _load_labels() -> list[str]:
@@ -41,19 +38,34 @@ def _load_labels() -> list[str]:
     )
 
 
+_INPUT_SIZE = 28
+
+
+def _as_model_input(image: object) -> np.ndarray:
+    """Use an already processed array as is; preprocess anything else.
+
+    ``run_pipeline`` passes arrays that ``preprocess_image`` already produced.
+    Preprocessing them a second time fails (and would invert the colours).
+    """
+    if (
+        isinstance(image, np.ndarray)
+        and image.dtype == np.float32
+        and image.shape in ((_INPUT_SIZE, _INPUT_SIZE), (_INPUT_SIZE, _INPUT_SIZE, 1))
+    ):
+        processed = image
+    else:
+        processed = np.asarray(preprocess_image(image), dtype=np.float32)
+    # The CNN expects one channel: (28, 28, 1).
+    return processed if processed.ndim == 3 else processed[..., np.newaxis]
+
+
 def predict_character(image: object) -> dict:
     """Predict one isolated handwritten character."""
     model = load_character_model()
     labels = _load_labels()
-    processed = np.asarray(preprocess_image(image), dtype=np.float32)
-    if processed.shape == (28, 28):
-        batch = processed[np.newaxis, ..., np.newaxis]
-    elif processed.shape == (28, 28, 1):
-        batch = processed[np.newaxis, ...]
-    else:
-        raise ValueError(f"character model input must be 28x28, received {processed.shape}")
+    processed = _as_model_input(image)
 
-    probabilities = np.asarray(model.predict(batch, verbose=0))[0]
+    probabilities = np.asarray(model.predict(processed[np.newaxis, ...], verbose=0))[0]
     if probabilities.size != len(labels):
         raise RuntimeError(
             f"model returned {probabilities.size} classes but label map contains {len(labels)} labels"

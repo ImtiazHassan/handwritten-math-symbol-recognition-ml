@@ -1,29 +1,51 @@
-"""End-to-end recognition pipeline."""
+"""End-to-end recognition pipeline.
 
-from __future__ import annotations
+Owner: Imtiaz
 
-from typing import Literal
-
-from support.math_recognizer import recognize_math
+main.py calls only run_pipeline(). It picks the right recognizer for the
+mode, preprocesses the raw image to that recognizer's INPUT_SIZE, and returns
+the recognizer's dictionary. See docs/architecture.md.
+"""
+from support import math_recognizer, text_recognizer
 from support.preprocessing import preprocess_image
-from support.text_recognizer import predict_character
+
+# mode -> (recognizer module, name of its recognize function)
+RECOGNIZERS = {
+    "text": (text_recognizer, "recognize_text"),
+    "math": (math_recognizer, "recognize_math"),
+}
 
 
-def run_pipeline(image, mode: Literal["text", "math"]) -> dict[str, object]:
-    """Route the original image to the selected character or symbol recognizer."""
-    if mode not in ("text", "math"):
+def get_recognizer(mode):
+    # return (recognize function, input size) for a mode
+    if mode not in RECOGNIZERS:
         raise ValueError("mode must be 'text' or 'math'")
+    module, function_name = RECOGNIZERS[mode]
+    recognize = getattr(module, function_name, None)
+    size = getattr(module, "INPUT_SIZE", None)
 
-    if mode == "math":
-        processed = preprocess_image(image, size=28)
-        result = recognize_math(processed)
-        return {
-            "label": result["label"],
-            "confidence": float(result["confidence"]),
-        }
+    # a module that does not follow the agreed interface yet gives a
+    # clear message instead of a confusing crash
+    if recognize is None or size is None:
+        raise NotImplementedError(
+            f"{module.__name__} does not provide {function_name}() and "
+            f"INPUT_SIZE yet (see docs/architecture.md)"
+        )
+    return recognize, size
 
-    result = predict_character(image)
-    return {
-        "text": result.character,
-        "confidence": float(result.confidence),
-    }
+
+def run_pipeline(image, mode):
+    """Recognize the handwriting in a raw image.
+
+    image: file path, PIL image, NumPy array, or uploaded file
+    mode:  "text" or "math"
+
+    Returns the recognizer's dictionary:
+      text -> {"text": "A", "confidence": 0.97}
+      math -> {"label": "+", "confidence": 0.93}
+    Raises ValueError for an unknown mode or an image with no handwriting,
+    FileNotFoundError if the trained model file is missing.
+    """
+    recognize, size = get_recognizer(mode)
+    processed = preprocess_image(image, size)
+    return recognize(processed)

@@ -1,6 +1,6 @@
 Character model evaluation (emnist/balanced)
 Test samples: 18800
-Accuracy: 0.867447
-Weighted precision: 0.873453
-Weighted recall: 0.867447
-Weighted F1: 0.865145
+Accuracy: 0.861596
+Weighted precision: 0.866454
+Weighted recall: 0.861596
+Weighted F1: 0.859126

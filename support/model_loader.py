@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+# Relative to the repository, so the app works from any working directory.
 _MODEL_DIR = Path(__file__).resolve().parents[1] / "models"
 _CHARACTER_MODEL_CANDIDATES = (
     _MODEL_DIR / "character_model.keras",
