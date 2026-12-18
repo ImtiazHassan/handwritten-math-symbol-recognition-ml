@@ -147,3 +147,34 @@ def test_case_only_difference_is_not_logged_as_a_fix(app):
     button(app, "Check it ✓").click().run()
     entry = app.session_state["corrections"][0]
     assert entry.predicted == "A" and not entry.was_wrong
+
+
+def test_missing_model_message_hides_the_local_folder(monkeypatch):
+    repo = Path(APP).parent
+    checkpoint = repo / "models" / "math_symbol_cnn.pt"
+
+    def missing_math_model(image, mode):
+        raise FileNotFoundError(f"Math recognition model not found at {checkpoint}.")
+
+    monkeypatch.setattr("support.note_decoder.run_pipeline", missing_math_model)
+    at = AppTest.from_file(APP, default_timeout=60)
+    at.run()
+    open_sample(at, "A student's word — HELLO")
+    button(at, "✎ Decode").click().run()
+    message = " ".join(str(e.value) for e in at.error)
+    assert "math_symbol_cnn.pt" in message
+    assert str(repo) not in message
+
+
+def test_how_it_works_reports_each_model_honestly(monkeypatch):
+    monkeypatch.setattr("support.recognizer.character_model_available", lambda: False)
+    at = AppTest.from_file(APP, default_timeout=60)
+    at.run()
+    assert not at.exception
+    warnings = " ".join(str(w.value) for w in at.warning)
+    successes = " ".join(str(s.value) for s in at.success)
+    assert "Text model" in warnings and "digit-template fallback" in warnings
+    math_installed = (Path(APP).parent / "models" / "math_symbol_cnn.pt").is_file()
+    assert ("Math model" in successes) == math_installed
+    assert ("Math model" in warnings) == (not math_installed)
+    assert "math_symbol_model.keras" not in warnings + successes

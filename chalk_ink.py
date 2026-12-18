@@ -112,22 +112,33 @@ def file_key(data: bytes) -> str:
     return hashlib.sha1(data).hexdigest()[:12]
 
 
-def model_files() -> list[str]:
-    if not MODELS_DIR.is_dir():
-        return []
-    return sorted(p.name for p in MODELS_DIR.iterdir() if p.suffix in {".keras", ".h5", ".pt", ".pth"})
+MATH_CHECKPOINT = MODELS_DIR / "math_symbol_cnn.pt"
+
+
+def model_status() -> dict[str, bool]:
+    """Which of the two models the pipeline uses are installed on this machine."""
+    from support.recognizer import character_model_available
+
+    return {"text": character_model_available(), "math": MATH_CHECKPOINT.is_file()}
+
+
+def short_paths(message: str) -> str:
+    """Show repository paths as models/..., not the full path on this laptop."""
+    for root in {str(ROOT), ROOT.as_posix()}:
+        message = message.replace(root + "\\", "").replace(root + "/", "")
+    return message
 
 
 def explain_error(error: Exception) -> None:
     """Show a pipeline error in words a classmate understands."""
     if isinstance(error, FileNotFoundError):
-        st.error(f"A trained model is missing. {error}")
+        st.error(f"A trained model is missing. {short_paths(str(error))}")
         st.info(
             "Model files are not committed to Git. See `models/README.md` and `data/README.md`: "
             "math mode needs Sonali's checkpoint `models/math_symbol_cnn.pt`."
         )
     else:
-        st.error(f"Could not read this image: {error}")
+        st.error(f"Could not read this image: {short_paths(str(error))}")
 
 
 # ---------------------------------------------------------------- choose file
@@ -462,8 +473,9 @@ def about_tab() -> None:
   brackets, letters and `√ α θ π` (41 classes).
 - **Mixed mode** reads each symbol with the text model and asks the math model only when
   the text model is unsure (below 60 %), e.g. for `=` or `÷`.
-- Every image passes through the team's shared preprocessing: grayscale, threshold,
-  crop to the ink, centre, resize to 28×28, white ink on black.
+- The app reaches the models only through the team's shared `run_pipeline`
+  (`support/pipeline.py`). It preprocesses every symbol the same way: grayscale,
+  threshold, crop to the ink, centre, resize to 28×28, white ink on black.
 
 **What it cannot do (yet)**
 - Read several lines at once — crop one line at a time.
@@ -471,11 +483,17 @@ def about_tab() -> None:
 - Joined-up (cursive) letters: touching letters are read as one symbol.
 """
     )
-    files = model_files()
-    if files:
-        st.success("Model files found in `models/`: " + ", ".join(f"`{f}`" for f in files))
+    status = model_status()
+    if status["text"]:
+        st.success("Text model: trained EMNIST CNN found (`models/character_model.keras`).")
     else:
-        st.warning("No model files in `models/` yet — see models/README.md to train them.")
+        st.warning("Text model: no trained EMNIST model yet, so text mode uses the digit-template "
+                   "fallback. Train it with `python training/train_model.py --variant balanced --epochs 12`.")
+    if status["math"]:
+        st.success("Math model: CROHME CNN found (`models/math_symbol_cnn.pt`).")
+    else:
+        st.warning("Math model: `models/math_symbol_cnn.pt` is not on this computer, so math and "
+                   "mixed mode cannot read math symbols. See `models/README.md`.")
 
 
 # ---------------------------------------------------------------------- page
