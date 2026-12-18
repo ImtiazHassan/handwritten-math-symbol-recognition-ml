@@ -1,23 +1,26 @@
-"""Text recognition API for the shared support package."""
+"""A very simple handwritten digit recognizer.
+
+Important: this file does not train a machine-learning model yet. Instead, it
+uses a collection of example digit shapes written by hand in the code. The
+program compares a new image with those shapes and chooses the closest one.
+
+The process is:
+
+1. Accept an image.
+2. Convert the image into a grid of dark and light cells.
+3. Crop away empty space around the digit.
+4. Resize the digit to the same 5-by-7 size as our examples.
+5. Compare every cell with each known digit shape.
+6. Return the digit with the most matching cells.
+
+This simple approach makes the code easy to understand, but a real
+handwriting system would normally use a trained machine-learning model.
+"""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Iterable, Sequence
-
-from .recognizer import predict_character as _predict_character
-
-INPUT_SIZE = 28
-
-
-def recognize_text(image: object) -> dict:
-    """Return the agreed text recognition dictionary."""
-    result = _predict_character(image)
-    return {"text": str(result["prediction"]), "confidence": float(result["confidence"])}
-
-
-__all__ = ["INPUT_SIZE", "recognize_text"]
-
 
 # A Bitmap is a grid of True/False values.
 # True means "this cell contains ink"; False means "this cell is background".
@@ -32,9 +35,28 @@ Bitmap = list[list[bool]]
 #
 # For example, the first and last rows of 0 are "01110", which draws the
 # rounded top and bottom of a zero.
+_DIGIT_TEMPLATES = {
+    "0": ("01110", "10001", "10011", "10101", "11001", "10001", "01110"),
+    "1": ("00100", "01100", "00100", "00100", "00100", "00100", "01110"),
+    "2": ("01110", "10001", "00001", "00010", "00100", "01000", "11111"),
+    "3": ("11110", "00001", "00001", "01110", "00001", "00001", "11110"),
+    "4": ("00010", "00110", "01010", "10010", "11111", "00010", "00010"),
+    "5": ("11111", "10000", "10000", "11110", "00001", "00001", "11110"),
+    "6": ("01110", "10000", "10000", "11110", "10001", "10001", "01110"),
+    "7": ("11111", "00001", "00010", "00100", "01000", "01000", "01000"),
+    "8": ("01110", "10001", "10001", "01110", "10001", "10001", "01110"),
+    "9": ("01110", "10001", "10001", "01111", "00001", "00001", "01110"),
+}
+
+
 @dataclass(frozen=True)
 class CharacterPrediction:
-    """A character and model-derived confidence."""
+    """The answer and a simple measure of how closely it matched.
+
+    ``character`` is the digit we selected. ``confidence`` is not a
+    probability from a trained model. It is simply the percentage of the
+    35 grid cells that matched the selected built-in digit shape.
+    """
 
     character: str
     confidence: float
@@ -79,8 +101,6 @@ def _to_bitmap(image: object) -> Bitmap:
 
     if not rows or not all(rows):
         return []
-    if any(len(row) != len(rows[0]) for row in rows):
-        raise ValueError("image must have rows with the same length")
     values = [pixel for row in rows for pixel in row]
     numeric_values = [pixel for pixel in values if isinstance(pixel, (int, float))]
     # If the largest number is 1, we assume the image already uses only 0 and
@@ -151,17 +171,42 @@ def _template_bitmap(template: Sequence[str]) -> Bitmap:
 
 
 def predict_character(image: object) -> CharacterPrediction:
-    """Recognize one isolated handwritten character with the trained model."""
-    result = _predict_character(image)
-    return CharacterPrediction(result["prediction"], result["confidence"])
+    """Recognize one isolated handwritten digit.
+
+    This is the main recognition function. It does not learn from the input;
+    it only compares the input with the ten digit templates above.
+
+    The input can be ASCII art, a PIL image, or a rectangular 2-D sequence of
+    grayscale/binary pixels. The confidence is the fraction of the 35 grid
+    cells that match the selected digit template.
+    """
+    # First convert the image and put it into the standard 5-by-7 shape.
+    normalized = _normalize(_to_bitmap(image))
+    if not normalized:
+        raise ValueError("cannot recognize a blank image")
+
+    scores = {}
+    for character, template in _DIGIT_TEMPLATES.items():
+        expected = _template_bitmap(template)
+        # Compare the input with this digit one cell at a time.
+        # There are 5 * 7 = 35 cells in total.
+        matches = sum(
+            actual == target
+            for actual_row, expected_row in zip(normalized, expected)
+            for actual, target in zip(actual_row, expected_row)
+        )
+        scores[character] = matches / 35
+
+    # Pick the digit whose template has the highest matching score.
+    character = max(scores, key=scores.get)
+    return CharacterPrediction(character, round(scores[character], 4))
 
 
 def predict(image: object) -> str:
     """Return only the predicted digit.
 
     Use this shorter function when the caller needs an answer such as "8" and
-    does not need the matching score. Pass one isolated character image:
-    ASCII art, a PIL image, or a 2-D list of pixel values.
+    does not need the matching score.
     """
     return predict_character(image).character
 

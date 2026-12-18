@@ -2,35 +2,37 @@
 
 import numpy as np
 import pytest
+import torch
 
-from support.model_loader import load_math_model
-from support.math_recognizer import INPUT_SIZE, predict_symbol, recognize_math
-
-
-def test_missing_math_model_has_clear_error(monkeypatch):
-    monkeypatch.setattr("support.model_loader._math_model", None)
-    monkeypatch.setattr("support.model_loader._MATH_MODEL_CANDIDATES", ())
-    with pytest.raises(FileNotFoundError, match="math symbol model is unavailable"):
-        load_math_model()
+from support.math_recognizer import INPUT_SIZE, recognize_math
 
 
-def test_prediction_interface_requires_real_model(monkeypatch):
-    monkeypatch.setattr(
-        "support.math_recognizer.load_math_model",
-        lambda: (_ for _ in ()).throw(FileNotFoundError("math model unavailable")),
-    )
-    with pytest.raises(FileNotFoundError, match="math model unavailable"):
-        predict_symbol(object())
+def test_missing_math_model_has_clear_error(monkeypatch, tmp_path):
+    import support.math_recognizer as math_recognizer
+
+    monkeypatch.setattr(math_recognizer, "_model", None)
+    monkeypatch.setattr(math_recognizer, "MODEL_PATH", tmp_path / "missing.pt")
+    with pytest.raises(FileNotFoundError, match="Math recognition model not found"):
+        math_recognizer._load_model()
 
 
-def test_valid_processed_image(monkeypatch):
+def test_recognize_math_returns_the_highest_scoring_label(monkeypatch):
     image = np.zeros((INPUT_SIZE, INPUT_SIZE), dtype=np.float32)
+
+    class FakeModel:
+        def __call__(self, batch):
+            assert tuple(batch.shape) == (1, 1, INPUT_SIZE, INPUT_SIZE)
+            return torch.tensor([[0.1, 2.0]], dtype=torch.float32)
+
     monkeypatch.setattr(
-        "support.math_recognizer.predict_symbol",
-        lambda processed: {"prediction": "+", "confidence": 0.95},
+        "support.math_recognizer._load_model",
+        lambda: (FakeModel(), ("0", "+")),
     )
     result = recognize_math(image)
-    assert result == {"label": "+", "confidence": 0.95}
+    assert result["label"] == "+"
+    assert result["confidence"] == pytest.approx(
+        torch.softmax(torch.tensor([0.1, 2.0]), dim=0)[1].item()
+    )
 
 
 def test_invalid_input():
@@ -41,4 +43,10 @@ def test_invalid_input():
 def test_invalid_shape():
     image = np.zeros((10, 10), dtype=np.float32)
     with pytest.raises(ValueError):
+        recognize_math(image)
+
+
+def test_invalid_pixel_range():
+    image = np.full((INPUT_SIZE, INPUT_SIZE), 1.5, dtype=np.float32)
+    with pytest.raises(ValueError, match="between 0.0 and 1.0"):
         recognize_math(image)
