@@ -19,3 +19,23 @@ def test_pipeline_accepts_math_alias(monkeypatch):
     monkeypatch.setattr("support.pipeline.recognize_math", lambda image: {"label": "+", "confidence": 0.95})
 
     assert run_pipeline(object(), "math") == {"label": "+", "confidence": 0.95}
+
+
+def test_text_pipeline_passes_original_image_to_character_recognizer(monkeypatch):
+    image = object()
+
+    def reject_preprocessing(*_args, **_kwargs):
+        raise AssertionError("text pipeline should pass the original image")
+
+    class Prediction:
+        character = "t"
+        confidence = 0.94
+
+    def predict(received):
+        assert received is image
+        return Prediction()
+
+    monkeypatch.setattr("support.pipeline.preprocess_image", reject_preprocessing)
+    monkeypatch.setattr("support.pipeline.predict_character", predict)
+
+    assert run_pipeline(image, "text") == {"text": "t", "confidence": 0.94}

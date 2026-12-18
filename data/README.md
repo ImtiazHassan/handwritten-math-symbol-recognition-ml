@@ -14,7 +14,7 @@ The math symbol CNN can be trained and evaluated on the **offline CROHME 2023 Of
    python training\extract_offhme_symbols.py
    ```
 
-The extraction script creates symbol crops and `metadata.csv` under the gitignored `data/processed/offhme_symbols/` directory. The source data and generated crops are not committed. The project splits by source formula image with seed 445 (8,000 train, 1,000 validation, 1,000 test), avoiding crops from the same formula crossing splits. The expanded CNN uses 41 labels with at least 200 examples each in this release. The exact class order is stored in the checkpoint and listed in [`models/README.md`](../models/README.md).
+The extraction script creates symbol crops and `metadata.csv` under the gitignored `data/processed/offhme_symbols/` directory. The source data and generated crops are not committed. The project splits by source formula image with seed 445 (8,000 train, 1,000 validation, 1,000 test), avoiding crops from the same formula crossing splits. The CNN trainer includes labels with at least 100 training crops by default; the exact selected class order is saved in the checkpoint.
 
 Please cite the dataset and follow its terms when using it:
 

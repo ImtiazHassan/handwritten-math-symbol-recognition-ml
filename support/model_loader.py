@@ -5,13 +5,14 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+_MODEL_DIR = Path(__file__).resolve().parents[1] / "models"
 _CHARACTER_MODEL_CANDIDATES = (
-    Path("models/character_model.keras"),
-    Path("models/emnist_cnn.keras"),
+    _MODEL_DIR / "character_model.keras",
+    _MODEL_DIR / "emnist_cnn.keras",
 )
 _MATH_MODEL_CANDIDATES = (
-    Path("models/math_symbol_model.keras"),
-    Path("models/math_model.keras"),
+    _MODEL_DIR / "math_symbol_model.keras",
+    _MODEL_DIR / "math_model.keras",
 )
 _character_model: Any = None
 _math_model: Any = None

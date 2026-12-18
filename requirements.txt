@@ -7,6 +7,7 @@ scikit-learn>=1.3
 # Models: EMNIST loading and CNNs (Ahnaf, Sonali)
 tensorflow>=2.16
 tensorflow-datasets>=4.9
+importlib-resources>=6.0
 torch>=2.2
 torchvision>=0.17
 

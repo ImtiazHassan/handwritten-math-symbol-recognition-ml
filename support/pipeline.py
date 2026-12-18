@@ -10,19 +10,19 @@ from support.text_recognizer import predict_character
 
 
 def run_pipeline(image, mode: Literal["text", "math"]) -> dict[str, object]:
-    """Preprocess an image and route it to the requested recognizer."""
+    """Route the original image to the selected character or symbol recognizer."""
     if mode not in ("text", "math"):
         raise ValueError("mode must be 'text' or 'math'")
 
-    processed = preprocess_image(image, size=28)
     if mode == "math":
+        processed = preprocess_image(image, size=28)
         result = recognize_math(processed)
         return {
             "label": result["label"],
             "confidence": float(result["confidence"]),
         }
 
-    result = predict_character(processed)
+    result = predict_character(image)
     return {
         "text": result.character,
         "confidence": float(result.confidence),

@@ -52,8 +52,8 @@ errors instead of substituting a mock prediction.
 - One-click demo from an extracted OffHME sample, when local processed data is available.
 - Grayscale, threshold, and processed-image previews.
 - Loading indicator and graceful backend errors.
-- Prediction and optional score display, labeled as model confidence for math
-  and template similarity for the digit-template text prototype.
+- Prediction and optional score display, labeled as model confidence for
+  trained models and template similarity when the text fallback is active.
 - Copy, clear, and upload-another-image actions.
 - Instructions and team/about sections.
 
@@ -105,18 +105,21 @@ image cannot leak across splits. Dataset download instructions, citation, and
 the listed non-commercial share-alike license are documented in
 [`data/README.md`](data/README.md).
 
-The text backend is currently a dependency-free digit-template prototype;
-it is not a trained EMNIST model and it does not recognize complete words.
-The app's text predictions should therefore be treated as a demonstration of
-the integration path, not as measured ML performance.
+The text backend uses a locally trained EMNIST Balanced model for isolated
+digits, uppercase letters, and the lowercase letters represented as separate
+classes in that dataset. Its current held-out test accuracy is **86.74%** on
+18,800 EMNIST samples. If its model and label files are missing, it falls back
+to simple digit templates. It does not recognize complete words.
 
 ## Measured math-model results
 
-On the held-out OffHME test split, the 41-class CNN achieved **96.96%**
-accuracy, **96.34%** macro F1, and **96.96%** weighted F1 on 6,710 isolated
-symbol crops. These are dataset-split results, not a claim of accuracy on new
-writers or phone-camera images. Per-class metrics, error analysis, and
-reproduction steps are in [`docs/math_model_baseline.md`](docs/math_model_baseline.md).
+The current 92-class math CNN achieved **91.28%** accuracy, **87.18%** macro
+F1, and **91.13%** weighted F1 on 8,800 held-out OffHME symbol crops. The
+earlier 41-class baseline scored 96.96% accuracy on a smaller label set; these
+scores are not directly comparable because the expanded model covers more
+classes. Some labels have limited examples, and dataset-split results do not
+represent performance on new writers or phone-camera images. See
+[`docs/math_model_baseline.md`](docs/math_model_baseline.md).
 
 External-writer evaluation is still pending real samples and participant
 permission. See the [external-writer evaluation protocol](docs/external-writer-evaluation.md)
@@ -144,12 +147,14 @@ pip install -r requirements.txt
 
 ## Prepare the math model
 
-The trained checkpoint is intentionally excluded from version control, so a
-fresh clone needs the CROHME data and a locally generated checkpoint before
-math recognition is available. Follow [`data/README.md`](data/README.md) for
-dataset acquisition and model preparation. The checkpoint must be saved as
-`models/math_symbol_cnn.pt`. Without that file, the app reports that the math
-model is missing; the text prototype remains available.
+Trained checkpoints are intentionally excluded from version control. Follow
+[`data/README.md`](data/README.md) to prepare the math dataset, then run
+`python training/train_math_cnn.py` to generate `models/math_symbol_cnn.pt`.
+To train the text model, run `python training/train_model.py --variant balanced`
+after installing requirements; this downloads EMNIST through TensorFlow
+Datasets and writes `models/character_model.keras` plus its label map. Without
+a local math checkpoint, the app reports math recognition as unavailable; the
+digit-template text fallback remains available.
 
 ## Run the application
 
@@ -188,20 +193,20 @@ confidence is displayed only when a real value is returned.
 
 ## Model limitations
 
-- The current text recognizer is a digit-template prototype, not a trained
-  handwritten-word model.
+- Text recognition handles one letter or digit at a time; it does not split
+  full words into characters.
 - The app recognizes isolated characters and symbols, not complete equations.
 - Accuracy varies with image quality, cropping, pen thickness, and background
   clutter.
-- The math model only predicts labels available in its checkpoint.
-- The backend must expose a valid model or model file for real predictions.
+- Math recognition only predicts labels available in the local checkpoint;
+  classes with too few training crops are intentionally excluded.
+- The EMNIST model is measured on its held-out dataset split, not on camera
+  photos or every writer's handwriting.
 
 ## Future work
 
-- Replace the digit-template text prototype with an EMNIST-trained character
-  model and evaluate it on a separate held-out set.
-- Collect consented handwriting from writers outside the training data and
-  report external-writer results separately from OffHME test metrics.
+- Evaluate both models on consented handwriting from writers outside the
+  training data and report those results separately from dataset test metrics.
 - Explore symbol segmentation and equation reconstruction only after the
   isolated-character and isolated-symbol MVP is stable.
 
@@ -223,7 +228,7 @@ python -m pytest -v
 ```
 
 The test suite does not require the CROHME download or generated model
-checkpoint. Unit tests use deterministic model outputs; the local bundled
+checkpoints. Unit tests use deterministic model outputs; the local bundled
 sample check is skipped when processed OffHME data is unavailable. An
 in-process UI test exercises upload and text recognition without starting a
-Streamlit server or requiring the math checkpoint.
+Streamlit server or requiring trained checkpoints.

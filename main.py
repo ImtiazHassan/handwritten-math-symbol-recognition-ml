@@ -82,6 +82,35 @@ def math_model_status() -> tuple[str, str]:
     return "Checkpoint present", "is-ready"
 
 
+def math_class_count() -> int | None:
+    module = optional_import("support.math_recognizer")
+    model_path = getattr(module, "MODEL_PATH", None) if module else None
+    summary = getattr(module, "model_summary", None) if module else None
+    if model_path is None or not Path(model_path).is_file() or not callable(summary):
+        return None
+    return int(summary()["class_count"])
+
+
+def math_test_accuracy() -> str:
+    module = optional_import("support.math_recognizer")
+    model_path = getattr(module, "MODEL_PATH", None) if module else None
+    summary = getattr(module, "model_summary", None) if module else None
+    if model_path is None or not Path(model_path).is_file() or not callable(summary):
+        return "Unavailable"
+    accuracy = summary()["test_accuracy"]
+    return f"{float(accuracy):.2%}" if accuracy is not None else "Not reported"
+
+
+def text_model_available() -> bool:
+    module = optional_import("support.recognizer")
+    available = getattr(module, "character_model_available", None) if module else None
+    return bool(available()) if callable(available) else False
+
+
+def text_backend_status() -> str:
+    return "EMNIST Balanced" if text_model_available() else "Digit templates"
+
+
 def pil_to_rgb(image: Image.Image) -> Image.Image:
     return ImageOps.exif_transpose(image).convert("RGB")
 
@@ -142,14 +171,21 @@ def local_preprocess(image: Image.Image, size: int = 28) -> tuple[np.ndarray, np
     x, y, width, height = cv2.boundingRect(coords)
     crop = np.rint(ink_strength[y : y + height, x : x + width]).astype(np.uint8)
 
-    side = max(width, height)
+    margin = max(1, round(max(width, height) * 0.1))
+    side = max(width, height) + 2 * margin
     square = np.zeros((side, side), dtype=np.uint8)
     y_offset = (side - height) // 2
     x_offset = (side - width) // 2
     square[y_offset : y_offset + height, x_offset : x_offset + width] = crop
-    resized = cv2.resize(square, (size, size), interpolation=cv2.INTER_LANCZOS4)
+    content_size = max(1, size - 4)
+    resized = Image.fromarray(square).resize(
+        (content_size, content_size), Image.Resampling.LANCZOS
+    )
+    centered = np.zeros((size, size), dtype=np.uint8)
+    offset = (size - content_size) // 2
+    centered[offset : offset + content_size, offset : offset + content_size] = np.asarray(resized)
 
-    processed = (resized.astype(np.float32) / 255.0)
+    processed = centered.astype(np.float32) / 255.0
     return gray, thresholded, processed
 
 
@@ -233,7 +269,7 @@ def normalize_result(result: Any, mode: str) -> dict[str, Any]:
 
 
 def score_label(mode: str) -> str:
-    return "Template similarity" if mode == "text" else "Model confidence"
+    return "Template similarity" if mode == "text" and not text_model_available() else "Model confidence"
 
 
 def copy_result_button_html(prediction: str) -> str:
@@ -381,6 +417,7 @@ def top_navigation() -> None:
 
 def recognition_page() -> None:
     model_status, model_status_class = math_model_status()
+    math_classes = math_class_count()
     st.markdown(
         """
         <div class="hero">
@@ -408,15 +445,15 @@ def recognition_page() -> None:
           </div>
           <div class="model-status-stat">
             <p>OFFHME TEST ACCURACY</p>
-            <strong>96.96%</strong>
+            <strong>{math_test_accuracy()}</strong>
           </div>
           <div class="model-status-stat">
             <p>MATH LABELS</p>
-            <strong>41 classes</strong>
+            <strong>{f"{math_classes} classes" if math_classes is not None else "Unavailable"}</strong>
           </div>
           <div class="model-status-stat">
             <p>TEXT BACKEND</p>
-            <strong>Prototype</strong>
+            <strong>{text_backend_status()}</strong>
           </div>
         </div>
         """,
@@ -503,10 +540,10 @@ def recognition_page() -> None:
             horizontal=True,
         )
         if mode == "text":
-            st.caption(
-                "Text mode currently recognizes digits with built-in templates. "
-                "Its score is shape similarity, not calibrated model confidence."
-            )
+            if text_model_available():
+                st.caption("Text mode recognizes one isolated EMNIST Balanced character: digits, uppercase letters, and selected lowercase letters.")
+            else:
+                st.caption("The trained character model is missing. Text mode falls back to simple digit templates; run python training/train_model.py to train it.")
 
         recognize_disabled = image is None
         if st.button(
@@ -588,7 +625,7 @@ def instructions_page() -> None:
     st.markdown('<div class="page-title"><p class="eyebrow">QUICK GUIDE</p><h1>How to use InkMind</h1></div>', unsafe_allow_html=True)
     steps = [
         ("1", "Add a photo", "Choose one clear character or symbol."),
-        ("2", "Choose a mode", "Choose Text for a digit or Math for a symbol."),
+        ("2", "Choose a mode", "Choose Text for a letter or digit, or Math for a symbol."),
         ("3", "Recognize", "Click Recognize Handwriting to see the prediction."),
         ("4", "Review the result", "Compare it with your image preview."),
     ]
@@ -618,10 +655,10 @@ def about_page() -> None:
           <div class="about-intro">
             <p class="about-eyebrow">ABOUT INKMIND</p>
             <div class="about-title" role="heading" aria-level="1">
-              Handwritten digits
+              Handwritten letters and digits
               <span>and symbols.</span>
             </div>
-            <p class="about-lead">Upload a handwritten digit or math symbol. InkMind prepares the image and shows the model's prediction alongside the original and processed versions.</p>
+            <p class="about-lead">Upload one handwritten letter, digit, or math symbol. InkMind prepares the image and shows the model's prediction alongside the original and processed versions.</p>
             <div class="about-scope"><span></span> One character or symbol per image</div>
           </div>
 
@@ -664,8 +701,8 @@ def about_page() -> None:
               <div class="about-mode-icon">0–9</div>
               <div class="about-mode-copy">
                 <p class="about-mode-label">TEXT MODE</p>
-                <div class="about-mode-title" role="heading" aria-level="3">Handwritten digits</div>
-                <p>For one handwritten digit at a time.</p>
+                <div class="about-mode-title" role="heading" aria-level="3">Handwritten letters and digits</div>
+                <p>For one supported handwritten letter or digit at a time.</p>
               </div>
             </div>
             <div class="about-mode-card">

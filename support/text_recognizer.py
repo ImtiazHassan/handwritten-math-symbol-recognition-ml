@@ -1,26 +1,14 @@
-"""A very simple handwritten digit recognizer.
-
-Important: this file does not train a machine-learning model yet. Instead, it
-uses a collection of example digit shapes written by hand in the code. The
-program compares a new image with those shapes and chooses the closest one.
-
-The process is:
-
-1. Accept an image.
-2. Convert the image into a grid of dark and light cells.
-3. Crop away empty space around the digit.
-4. Resize the digit to the same 5-by-7 size as our examples.
-5. Compare every cell with each known digit shape.
-6. Return the digit with the most matching cells.
-
-This simple approach makes the code easy to understand, but a real
-handwriting system would normally use a trained machine-learning model.
-"""
+"""Recognize isolated characters with EMNIST or the built-in digit fallback."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Iterable, Sequence
+
+from .recognizer import (
+    character_model_available,
+    predict_character as _predict_trained_character,
+)
 
 # A Bitmap is a grid of True/False values.
 # True means "this cell contains ink"; False means "this cell is background".
@@ -51,11 +39,10 @@ _DIGIT_TEMPLATES = {
 
 @dataclass(frozen=True)
 class CharacterPrediction:
-    """The answer and a simple measure of how closely it matched.
+    """A predicted character and its model confidence or template similarity.
 
-    ``character`` is the digit we selected. ``confidence`` is not a
-    probability from a trained model. It is simply the percentage of the
-    35 grid cells that matched the selected built-in digit shape.
+    ``confidence`` is a softmax probability when the trained model is present;
+    otherwise it is the fraction of cells matching a built-in digit template.
     """
 
     character: str
@@ -171,15 +158,24 @@ def _template_bitmap(template: Sequence[str]) -> Bitmap:
 
 
 def predict_character(image: object) -> CharacterPrediction:
-    """Recognize one isolated handwritten digit.
+    """Recognize one isolated letter or digit.
 
-    This is the main recognition function. It does not learn from the input;
-    it only compares the input with the ten digit templates above.
+    Use a trained EMNIST model when present; otherwise compare the image to the
+    built-in digit templates.
 
     The input can be ASCII art, a PIL image, or a rectangular 2-D sequence of
-    grayscale/binary pixels. The confidence is the fraction of the 35 grid
-    cells that match the selected digit template.
+    grayscale/binary pixels.
     """
+    if character_model_available():
+        result = _predict_trained_character(image)
+        return CharacterPrediction(
+            str(result["prediction"]), float(result["confidence"])
+        )
+
+    return _predict_digit_template(image)
+
+
+def _predict_digit_template(image: object) -> CharacterPrediction:
     # First convert the image and put it into the standard 5-by-7 shape.
     normalized = _normalize(_to_bitmap(image))
     if not normalized:
@@ -203,7 +199,7 @@ def predict_character(image: object) -> CharacterPrediction:
 
 
 def predict(image: object) -> str:
-    """Return only the predicted digit.
+    """Return only the predicted character.
 
     Use this shorter function when the caller needs an answer such as "8" and
     does not need the matching score.

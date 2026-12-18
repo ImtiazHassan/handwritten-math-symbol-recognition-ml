@@ -13,27 +13,31 @@ python training\extract_offhme_symbols.py
 python training\train_math_cnn.py --epochs 15 --patience 4 --augment
 ```
 
-The checkpoint stores the model weights, input size (28×28), class order, best epoch, and validation accuracy. **Class indices map in this exact order:**
-
-```text
-0–9:   0 1 2 3 4 5 6 7 8 9
-10–13: + - = x
-14–20: ( ) [ ] / COMMA .
-21–36: n A t i p R c f b m y S k d e v
-37–40: \\alpha \\sqrt \\theta \\pi
-```
-
-This expands coverage from 10 to 41 classes. Every selected class has at least 200 examples in the extracted dataset; rare labels such as `\\div` are intentionally excluded due to insufficient training examples.
+The trainer selects every label with at least 100 training crops by default
+(`--min-train-samples` can adjust the threshold), then sorts labels to provide
+a stable class order. The checkpoint stores that exact order, model weights,
+best epoch, validation accuracy, and test accuracy. Rare labels below the
+threshold are deliberately excluded rather than presented as supported.
+The current 92-label checkpoint achieved 91.28% accuracy on 8,800 held-out
+OffHME symbol crops; see the [evaluation report](../docs/math_model_baseline.md)
+for macro and weighted F1 and the historical baseline.
 
 Evaluation JSON and confusion matrix are written to the gitignored `data/processed/offhme_symbols/` directory. The checked-in baseline summary and measured metrics are in [`docs/math_model_baseline.md`](../docs/math_model_baseline.md).
 
-## TensorFlow character model
+## EMNIST character model
 
 The character trainer downloads EMNIST through TensorFlow Datasets and writes `character_model.keras` and `character_labels.json`, plus `../results/character_confusion_matrix.png` and `../results/evaluation.txt`.
 
 ```bash
 python training/train_model.py --variant balanced --epochs 12
 ```
+
+The trainer maps EMNIST label IDs to their actual character names and converts
+ink to the same white-on-black convention used by the shared image
+preprocessor. The balanced variant supports one isolated digit, uppercase letter, or
+dataset-distinct lowercase letter per image. Keep the model and label map
+together in `models/`; the app uses digit templates only when this trained
+model pair is absent.
 
 ## TensorFlow math symbol model
 
