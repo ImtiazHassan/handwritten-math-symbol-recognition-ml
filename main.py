@@ -236,6 +236,14 @@ def copy_result_button_html(prediction: str) -> str:
 
 
 def recognize(image: Image.Image, mode: str) -> tuple[dict[str, Any], np.ndarray, np.ndarray]:
+    if mode == "sentence":
+        from support.sentence_recognizer import recognize_sentence
+
+        rgb = pil_to_rgb(image)
+        gray = np.asarray(rgb.convert("L"))
+        _, threshold = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+        return normalize_result({"text": recognize_sentence(rgb)}, mode), threshold, gray
+
     size = 28
     gray, threshold, processed = run_backend_preprocess(image, size)
 
@@ -278,6 +286,7 @@ def clear_workflow() -> None:
     st.session_state.uploaded = None
     st.session_state.threshold = None
     st.session_state.processed = None
+    st.session_state.pop("sentence_correction", None)
     st.session_state.uploader_key += 1
 
 
@@ -306,32 +315,60 @@ def render_result(result: dict[str, Any], original: Image.Image, processed: np.n
             if score is not None
             else "<p class='confidence-label'>Score not provided by the backend</p>"
         )
+        result_label = (
+            "sentence" if result["mode"] == "sentence"
+            else "character" if result["mode"] == "text"
+            else "symbol"
+        )
+        score_text = (
+            "<p class='confidence-label'>Review the transcription; no calibrated sentence confidence is available.</p>"
+            if result["mode"] == "sentence"
+            else score_text
+        )
+        result_card_class = "result-card sentence-result" if result["mode"] == "sentence" else "result-card"
         st.markdown(
             f"""
-            <div class="result-card">
-              <p class="result-label">Recognized {("character" if result["mode"] == "text" else "symbol")}</p>
+            <div class="{result_card_class}">
+              <p class="result-label">Recognized {result_label}</p>
               <div class="result-value">{prediction}</div>
               {score_text}
             </div>
             """,
             unsafe_allow_html=True,
         )
+        if result["mode"] == "sentence":
+            st.session_state.setdefault("sentence_correction", result["prediction"])
+            st.text_area("Review or correct the sentence", key="sentence_correction")
+            st.download_button(
+                "Download transcription",
+                st.session_state.sentence_correction.encode("utf-8"),
+                file_name="handwritten_sentence.txt",
+                mime="text/plain",
+                key="download_sentence",
+            )
         if score is not None:
             st.progress(score)
 
     with right:
-        st.markdown(
-            f"<div class='mode-chip'>{'Handwritten Text' if result['mode'] == 'text' else 'Mathematical Symbol'}</div>",
-            unsafe_allow_html=True,
-        )
+        mode_label = {
+            "text": "Handwritten Text",
+            "sentence": "English Sentence",
+            "math": "Mathematical Symbol",
+        }[result["mode"]]
+        st.markdown(f"<div class='mode-chip'>{mode_label}</div>", unsafe_allow_html=True)
         st.markdown("**Original**")
         st.image(original, width="stretch")
-        st.markdown("**Processed**")
-        display = np.clip(processed * 255.0, 0, 255).astype(np.uint8)
-        st.image(display, width="stretch")
+        if result["mode"] == "sentence":
+            st.markdown("**Grayscale line (full line retained)**")
+            st.image(processed, width="stretch")
+        else:
+            st.markdown("**Processed**")
+            display = np.clip(processed * 255.0, 0, 255).astype(np.uint8)
+            st.image(display, width="stretch")
 
     if st.button("Clear result", key="result_card_clear", width="stretch"):
         st.session_state.result = None
+        st.session_state.pop("sentence_correction", None)
         st.rerun()
 
 
@@ -516,8 +553,12 @@ def recognition_page() -> None:
         st.markdown('<div class="section-heading"><span>2 · Recognition mode</span></div>', unsafe_allow_html=True)
         mode = st.radio(
             "Recognition mode",
-            options=["text", "math"],
-            format_func=lambda value: "Handwritten Text" if value == "text" else "Mathematical Symbol",
+            options=["text", "sentence", "math"],
+            format_func=lambda value: {
+                "text": "Handwritten Text",
+                "sentence": "English Sentence",
+                "math": "Mathematical Symbol",
+            }[value],
             index=0,
             label_visibility="collapsed",
             horizontal=True,
@@ -527,8 +568,15 @@ def recognition_page() -> None:
                 "Text mode reads one character: digits 0-9, capital letters A-Z and "
                 "the lowercase letters a b d e f g h n q r t (EMNIST Balanced CNN)."
             )
+        elif mode == "sentence":
+            st.caption(
+                "Upload one full handwritten English line. TrOCR reads the line as text; "
+                "review its editable transcription because poor handwriting can still be misread."
+            )
 
-        recognize_disabled = image is None
+        recognize_disabled = image is None or (mode == "sentence" and source != "upload")
+        if mode == "sentence" and source == "draw":
+            st.info("Sentence recognition needs an uploaded line image; the drawing canvas is for one character.")
         if st.button(
             "Recognize Handwriting",
             type="primary",
@@ -541,6 +589,10 @@ def recognition_page() -> None:
                 st.session_state.result = result
                 st.session_state.threshold = threshold
                 st.session_state.processed = processed
+                if mode == "sentence":
+                    st.session_state["sentence_correction"] = result["prediction"]
+                else:
+                    st.session_state.pop("sentence_correction", None)
             except RuntimeError as exc:
                 st.error(str(exc))
                 st.session_state.result = None
@@ -554,19 +606,33 @@ def recognition_page() -> None:
     with right:
         st.markdown('<div class="section-heading"><span>Preprocessing preview</span></div>', unsafe_allow_html=True)
         if image is not None:
-            gray, threshold, processed = run_backend_preprocess(image, 28)
-            preview_a, preview_b = st.columns(2)
-            with preview_a:
-                st.markdown("**Original**")
-                st.image(image, width="stretch")
-                st.markdown("**Grayscale**")
-                st.image(gray, width="stretch")
-            with preview_b:
-                st.markdown("**Processed**")
-                processed_view = np.clip(processed * 255.0, 0, 255).astype(np.uint8)
-                st.image(processed_view, width="stretch")
-                st.markdown("**Threshold**")
-                st.image(threshold, width="stretch")
+            if mode == "sentence":
+                gray = np.asarray(image.convert("L"))
+                _, threshold = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+                preview_a, preview_b = st.columns(2)
+                with preview_a:
+                    st.markdown("**Original full line**")
+                    st.image(image, width="stretch")
+                    st.markdown("**Grayscale**")
+                    st.image(gray, width="stretch")
+                with preview_b:
+                    st.markdown("**Threshold preview**")
+                    st.image(threshold, width="stretch")
+                    st.caption("TrOCR processes the complete line; this preview is not sent as a 28×28 character.")
+            else:
+                gray, threshold, processed = run_backend_preprocess(image, 28)
+                preview_a, preview_b = st.columns(2)
+                with preview_a:
+                    st.markdown("**Original**")
+                    st.image(image, width="stretch")
+                    st.markdown("**Grayscale**")
+                    st.image(gray, width="stretch")
+                with preview_b:
+                    st.markdown("**Processed**")
+                    processed_view = np.clip(processed * 255.0, 0, 255).astype(np.uint8)
+                    st.image(processed_view, width="stretch")
+                    st.markdown("**Threshold**")
+                    st.image(threshold, width="stretch")
         else:
             render_empty_state()
 
@@ -597,7 +663,11 @@ def recognition_page() -> None:
                 st.rerun()
         with col2:
             if st.session_state.result is not None:
-                prediction = st.session_state.result["prediction"]
+                prediction = (
+                    st.session_state.get("sentence_correction", st.session_state.result["prediction"])
+                    if st.session_state.result["mode"] == "sentence"
+                    else st.session_state.result["prediction"]
+                )
                 st.html(
                     copy_result_button_html(prediction),
                     unsafe_allow_javascript=True,
@@ -607,10 +677,10 @@ def recognition_page() -> None:
 def instructions_page() -> None:
     st.markdown('<div class="page-title"><p class="eyebrow">QUICK GUIDE</p><h1>How to use InkMind</h1></div>', unsafe_allow_html=True)
     steps = [
-        ("1", "Add a photo", "Choose one clear character or symbol."),
-        ("2", "Choose a mode", "Choose Text for a digit or Math for a symbol."),
+        ("1", "Add a photo", "Upload one clear sentence line, character, or symbol."),
+        ("2", "Choose a mode", "Use English Sentence, Text, or Math."),
         ("3", "Recognize", "Click Recognize Handwriting to see the prediction."),
-        ("4", "Review the result", "Compare it with your image preview."),
+        ("4", "Review the result", "Edit sentence text or compare a character/symbol."),
     ]
     cols = st.columns(4)
     for col, (number, title, text) in zip(cols, steps):
@@ -627,8 +697,8 @@ def instructions_page() -> None:
             )
 
     st.markdown("### A few quick tips")
-    st.info("A plain background and one centered character usually work best.")
-    st.warning("InkMind handles one character or symbol at a time, not full words or equations.")
+    st.info("Use a clear, single-line image for sentence mode. Its pretrained model downloads on first use and then runs locally.")
+    st.warning("Poor or cursive handwriting can still be misread; review sentence transcriptions before copying.")
 
 
 def about_page() -> None:
@@ -638,11 +708,11 @@ def about_page() -> None:
           <div class="about-intro">
             <p class="about-eyebrow">ABOUT INKMIND</p>
             <div class="about-title" role="heading" aria-level="1">
-              Handwritten digits
-              <span>and symbols.</span>
+              Handwritten sentences,
+              <span>digits and symbols.</span>
             </div>
-            <p class="about-lead">Upload a handwritten digit or math symbol. InkMind prepares the image and shows the model's prediction alongside the original and processed versions.</p>
-            <div class="about-scope"><span></span> One character or symbol per image</div>
+            <p class="about-lead">Upload a handwritten English line, digit or math symbol. InkMind shows the sentence transcription or single-character prediction with image previews.</p>
+            <div class="about-scope"><span></span> One sentence line or one character/symbol per image</div>
           </div>
 
           <div class="about-flow">
@@ -675,11 +745,19 @@ def about_page() -> None:
           <div class="about-modes-heading">
             <div>
               <p class="about-eyebrow">WHAT IT RECOGNIZES</p>
-              <div class="about-modes-title" role="heading" aria-level="2">Two recognition modes</div>
+              <div class="about-modes-title" role="heading" aria-level="2">Three recognition modes</div>
             </div>
             <p>Choose the mode that matches your image.</p>
           </div>
           <div class="about-mode-grid">
+            <div class="about-mode-card">
+              <div class="about-mode-icon">Aa</div>
+              <div class="about-mode-copy">
+                <p class="about-mode-label">SENTENCE MODE</p>
+                <div class="about-mode-title" role="heading" aria-level="3">Handwritten English</div>
+                <p>For one complete line; review and edit the transcription.</p>
+              </div>
+            </div>
             <div class="about-mode-card">
               <div class="about-mode-icon">0–9</div>
               <div class="about-mode-copy">
@@ -697,7 +775,7 @@ def about_page() -> None:
               </div>
             </div>
           </div>
-          <p class="about-scope-note"><span></span> Full words and multi-symbol equations are not supported yet.</p>
+          <p class="about-scope-note"><span></span> Sentence mode reads one line; multi-line pages and equations are not supported.</p>
         </div>
         """,
         unsafe_allow_html=True,

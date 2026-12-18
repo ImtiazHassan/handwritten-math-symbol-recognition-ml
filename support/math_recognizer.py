@@ -43,11 +43,12 @@ class MathSymbolCNN(nn.Module):
 
 _model: MathSymbolCNN | None = None
 _classes: tuple[str, ...] = ()
+_test_accuracy: float | None = None
 
 
 def _load_model() -> tuple[MathSymbolCNN, tuple[str, ...]]:
     """Load the local checkpoint once and cache the model for later calls."""
-    global _model, _classes
+    global _model, _classes, _test_accuracy
     if _model is None:
         if not MODEL_PATH.is_file():
             raise FileNotFoundError(
@@ -65,7 +66,15 @@ def _load_model() -> tuple[MathSymbolCNN, tuple[str, ...]]:
         model.load_state_dict(checkpoint["state_dict"])
         model.eval()
         _model, _classes = model, classes
+        accuracy = checkpoint.get("test_accuracy")
+        _test_accuracy = float(accuracy) if accuracy is not None else None
     return _model, _classes
+
+
+def model_summary() -> dict[str, int | float | None]:
+    """Return the loaded checkpoint's label count and recorded test accuracy."""
+    _, classes = _load_model()
+    return {"class_count": len(classes), "test_accuracy": _test_accuracy}
 
 
 def supported_labels() -> tuple[str, ...]:

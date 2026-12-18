@@ -17,6 +17,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from support.math_recognizer import recognize_math, supported_labels
+from support.preprocessing import preprocess_image
 
 
 def validate_expected_labels(
@@ -78,36 +79,7 @@ def summarize_metrics(expected: list[str], predicted: list[str]) -> dict[str, ob
 
 def preprocess_symbol(image: Image.Image) -> np.ndarray:
     """Convert a single symbol image to the recognizer's 28x28 format."""
-    gray = image.convert("L")
-    pixels = np.asarray(gray, dtype=np.float32)
-    corners = np.concatenate(
-        (
-            pixels[:4, :4].ravel(),
-            pixels[:4, -4:].ravel(),
-            pixels[-4:, :4].ravel(),
-            pixels[-4:, -4:].ravel(),
-        )
-    )
-
-    background = float(np.median(corners))
-    if background > 127.0:
-        ink_strength = np.clip(background - pixels, 0.0, 255.0)
-    else:
-        ink_strength = np.clip(pixels - background, 0.0, 255.0)
-    ink = np.rint(ink_strength).astype(np.uint8)
-    rows, columns = np.where(ink > 24)
-    if not rows.size:
-        raise ValueError("image contains no visible symbol ink")
-    top, bottom = int(rows.min()), int(rows.max())
-    left, right = int(columns.min()), int(columns.max())
-    gray = Image.fromarray(ink).crop((left, top, right + 1, bottom + 1))
-
-    width, height = gray.size
-    side = max(width, height)
-    centered = Image.new("L", (side, side), color=0)
-    centered.paste(gray, ((side - width) // 2, (side - height) // 2))
-    centered = centered.resize((28, 28), Image.Resampling.LANCZOS)
-    return (np.asarray(centered, dtype=np.float32) / 255.0).astype(np.float32)
+    return preprocess_image(image, size=28)
 
 
 def main() -> None:

@@ -39,7 +39,7 @@ def confusion_svg(labels: list[str], matrix: list[list[int]], accuracy: float) -
     size = len(labels)
     grid = size * cell
     width, height = left + grid + right, top + grid + bottom
-    parts = [svg_header(width, height, "41-class math symbol CNN confusion matrix",
+    parts = [svg_header(width, height, f"{size}-class math symbol CNN confusion matrix",
                         "Row-normalized held-out confusion matrix. Hover over a cell for its count and percentage.")]
     parts.append(f'<text x="{left}" y="35" class="title">Math symbol CNN — held-out confusion matrix</text>')
     parts.append(f'<text x="{left}" y="60" class="subtitle">Row-normalized by true class · test accuracy {accuracy:.2f}%</text>')
@@ -73,8 +73,9 @@ def f1_svg(labels: list[str], report: dict) -> str:
     width, top, row_height, bottom = 960, 95, 23, 55
     height = top + len(metrics) * row_height + bottom
     x0, scale = 105, 6.5
-    parts = [svg_header(width, height, "Per-class test F1", "Held-out F1 score and sample count for all 41 labels.")]
-    parts.append('<text x="105" y="35" class="title">Per-class test F1 — 41 math symbol labels</text>')
+    class_count = len(labels)
+    parts = [svg_header(width, height, "Per-class test F1", f"Held-out F1 score and sample count for all {class_count} labels.")]
+    parts.append(f'<text x="105" y="35" class="title">Per-class test F1 — {class_count} math symbol labels</text>')
     parts.append('<text x="105" y="59" class="subtitle">Held-out test split · bar labels show F1 and support</text>')
     for tick in range(0, 101, 20):
         x = x0 + tick * scale

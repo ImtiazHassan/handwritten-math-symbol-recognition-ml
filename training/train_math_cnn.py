@@ -37,15 +37,30 @@ METADATA = DATA_DIR / "metadata.csv"
 MODEL_PATH = ROOT / "models/math_symbol_cnn.pt"
 REPORT_PATH = DATA_DIR / "evaluation.json"
 CONFUSION_PATH = DATA_DIR / "confusion_matrix.csv"
-# Forty-one labels with at least 200 source examples each in this OffHME release.
-# Keep this order stable: it is serialized into checkpoints and used at inference.
-CLASSES = (
-    "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
-    "+", "-", "=", "x", "(", ")", "[", "]", "/", "COMMA", ".",
-    "n", "A", "t", "i", "p", "R", "c", "f", "b", "m", "y", "S",
-    "k", "d", "e", "v", r"\alpha", r"\sqrt", r"\theta", r"\pi",
-)
+DEFAULT_MIN_TRAIN_SAMPLES = 100
 SEED = 445
+
+
+def select_classes(
+    metadata_path: Path = METADATA,
+    min_train_samples: int = DEFAULT_MIN_TRAIN_SAMPLES,
+) -> tuple[str, ...]:
+    """Select labels with enough training examples, in stable order."""
+    if min_train_samples < 1:
+        raise ValueError("min_train_samples must be at least 1")
+    counts: Counter[str] = Counter()
+    with metadata_path.open(newline="", encoding="utf-8") as metadata_file:
+        for row in csv.DictReader(metadata_file):
+            if row["split"] == "train":
+                counts[row["label"]] += 1
+    classes = tuple(
+        sorted(label for label, count in counts.items() if count >= min_train_samples)
+    )
+    if not classes:
+        raise ValueError(
+            f"No labels have at least {min_train_samples} training examples"
+        )
+    return classes
 
 
 class SymbolDataset(Dataset):
@@ -126,6 +141,12 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=256)
     parser.add_argument("--patience", type=int, default=5)
     parser.add_argument(
+        "--min-train-samples",
+        type=int,
+        default=DEFAULT_MIN_TRAIN_SAMPLES,
+        help="minimum training crops required for a label to be included",
+    )
+    parser.add_argument(
         "--augment", action="store_true", help="apply mild affine augmentation to training crops"
     )
     parser.add_argument(
@@ -138,23 +159,24 @@ def main() -> None:
     torch.manual_seed(SEED)
     torch.set_num_threads(min(8, os.cpu_count() or 1))
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    class_to_index = {label: index for index, label in enumerate(CLASSES)}
+    classes = select_classes(min_train_samples=args.min_train_samples)
+    class_to_index = {label: index for index, label in enumerate(classes)}
 
     train_data = SymbolDataset("train", class_to_index)
     val_data = SymbolDataset("val", class_to_index)
     test_data = SymbolDataset("test", class_to_index)
     train_counts = Counter(train_data.label_tensor.tolist())
     class_weights = torch.tensor(
-        [1.0 / (train_counts[index] ** 0.5) for index in range(len(CLASSES))],
+        [1.0 / (train_counts[index] ** 0.5) for index in range(len(classes))],
         dtype=torch.float32,
         device=device,
     )
-    class_weights *= len(CLASSES) / class_weights.sum()
+    class_weights *= len(classes) / class_weights.sum()
 
     train_loader = DataLoader(train_data, batch_size=args.batch_size, shuffle=True)
     val_loader = DataLoader(val_data, batch_size=args.batch_size, shuffle=False)
     test_loader = DataLoader(test_data, batch_size=args.batch_size, shuffle=False)
-    model = MathSymbolCNN(num_classes=len(CLASSES)).to(device)
+    model = MathSymbolCNN(num_classes=len(classes)).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3, weight_decay=1e-4)
     criterion = nn.CrossEntropyLoss(weight=class_weights)
 
@@ -179,7 +201,7 @@ def main() -> None:
             correct += (logits.argmax(dim=1) == labels).sum().item()
             seen += labels.size(0)
 
-        val_report, _ = evaluate(model, val_loader, device, CLASSES)
+        val_report, _ = evaluate(model, val_loader, device, classes)
         val_accuracy = val_report["accuracy"]
         print(
             f"Epoch {epoch:02d}/{args.epochs} "
@@ -201,26 +223,29 @@ def main() -> None:
     if best_state is None:
         raise RuntimeError("Training did not produce a best checkpoint")
     model.load_state_dict(best_state)
-    test_report, test_matrix = evaluate(model, test_loader, device, CLASSES)
+    test_report, test_matrix = evaluate(model, test_loader, device, classes)
 
     args.checkpoint.parent.mkdir(parents=True, exist_ok=True)
     torch.save(
         {
             "state_dict": best_state,
-            "classes": list(CLASSES),
+            "classes": list(classes),
             "input_size": 28,
             "best_epoch": best_epoch,
             "validation_accuracy": best_val_accuracy,
+            "test_accuracy": test_report["accuracy"],
+            "min_train_samples": args.min_train_samples,
         },
         args.checkpoint,
     )
     REPORT_PATH.write_text(
         json.dumps(
             {
-                "classes": list(CLASSES),
+                "classes": list(classes),
                 "seed": SEED,
                 "best_epoch": best_epoch,
                 "validation_accuracy": best_val_accuracy,
+                "min_train_samples": args.min_train_samples,
                 "test": test_report,
             },
             indent=2,
@@ -229,12 +254,13 @@ def main() -> None:
     )
     with CONFUSION_PATH.open("w", newline="", encoding="utf-8") as matrix_file:
         writer = csv.writer(matrix_file)
-        writer.writerow(["true/pred", *CLASSES])
-        for label, row in zip(CLASSES, test_matrix.tolist()):
+        writer.writerow(["true/pred", *classes])
+        for label, row in zip(classes, test_matrix.tolist()):
             writer.writerow([label, *row])
 
     print(f"Device: {device}")
-    print(f"Class order: {CLASSES}")
+    print(f"Class count: {len(classes)}")
+    print(f"Class order: {classes}")
     print(f"Best epoch: {best_epoch}; validation accuracy: {best_val_accuracy:.4f}")
     print(f"Test accuracy: {test_report['accuracy']:.4f}")
     print(f"Saved model: {args.checkpoint}")
