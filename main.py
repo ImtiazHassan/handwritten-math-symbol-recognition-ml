@@ -30,6 +30,17 @@ MAX_FILE_SIZE_MB = 10
 ALLOWED_TYPES = ("png", "jpg", "jpeg")
 
 
+# Math labels are LaTeX names in the dataset; show the symbol itself.
+LATEX_SYMBOLS = {
+    r"\alpha": "α", r"\beta": "β", r"\gamma": "γ", r"\Delta": "Δ", r"\mu": "μ",
+    r"\phi": "φ", r"\pi": "π", r"\sigma": "σ", r"\theta": "θ", r"\sqrt": "√",
+    r"\sum": "∑", r"\int": "∫", r"\infty": "∞", r"\times": "×", r"\pm": "±",
+    r"\leq": "≤", r"\geq": "≥", r"\lt": "<", r"\gt": ">", r"\in": "∈",
+    r"\rightarrow": "→", r"\ldots": "…", r"\prime": "′", r"\{": "{", r"\}": "}",
+    "COMMA": ",",
+}
+
+
 def load_css() -> None:
     if CSS_PATH.is_file():
         st.markdown(f"<style>{CSS_PATH.read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
@@ -139,91 +150,32 @@ def validate_upload(uploaded_file: Any) -> tuple[bool, str]:
 
 
 def local_preprocess(image: Image.Image, size: int = 28) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Create grayscale and threshold previews, plus a recognizer-ready 28x28 array."""
+    """Preview images built with the same code the models use (support/preprocessing.py).
+
+    Returns (grayscale, threshold mask, recognizer-ready size x size array).
+    Raises ValueError when no handwriting is found.
+    """
+    from support import preprocessing as prep
+
     rgb = pil_to_rgb(image)
-    gray = cv2.cvtColor(np.asarray(rgb), cv2.COLOR_RGB2GRAY)
-    gray = np.ascontiguousarray(gray)
-
-    pixels = gray.astype(np.float32)
-    corner_side = max(1, min(gray.shape) // 10)
-    corners = np.concatenate(
-        (
-            pixels[:corner_side, :corner_side].ravel(),
-            pixels[:corner_side, -corner_side:].ravel(),
-            pixels[-corner_side:, :corner_side].ravel(),
-            pixels[-corner_side:, -corner_side:].ravel(),
-        )
-    )
-    background = float(np.median(corners))
-    if background > 127.0:
-        ink_strength = np.clip(background - pixels, 0.0, 255.0)
-    else:
-        ink_strength = np.clip(pixels - background, 0.0, 255.0)
-
-    thresholded = np.where(ink_strength > 24, 255, 0).astype(np.uint8)
-    coords = cv2.findNonZero(thresholded)
-    if coords is None:
-        raise ValueError("No visible handwriting was detected in the image.")
-    x, y, width, height = cv2.boundingRect(coords)
-    crop = np.rint(ink_strength[y : y + height, x : x + width]).astype(np.uint8)
-
-    side = max(width, height)
-    square = np.zeros((side, side), dtype=np.uint8)
-    y_offset = (side - height) // 2
-    x_offset = (side - width) // 2
-    square[y_offset : y_offset + height, x_offset : x_offset + width] = crop
-    resized = cv2.resize(square, (size, size), interpolation=cv2.INTER_LANCZOS4)
-
-    processed = (resized.astype(np.float32) / 255.0)
-    return gray, thresholded, processed
+    gray = prep.shrink_large(prep.load_grayscale(rgb))
+    flat = prep.flatten_lighting(gray)
+    work = flat if flat is not None else prep.make_dark_ink(gray)
+    mask = prep.to_ink_mask(work, prep.otsu_threshold(work))
+    if flat is not None and mask.any():
+        mask = prep.remove_specks(mask)
+    threshold = (mask * 255).astype(np.uint8)
+    processed = prep.preprocess_image(rgb, size)
+    return gray, threshold, processed
 
 
 def run_backend_preprocess(image: Image.Image, size: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    gray, threshold, fallback = local_preprocess(image, size)
-    backend = get_backends()["preprocess"]
-    if backend is None:
-        return gray, threshold, fallback
-
+    """Like local_preprocess, but never raises: a blank preview instead of an error."""
     try:
-        signature = inspect.signature(backend)
-        if len(signature.parameters) >= 2:
-            result = backend(image, size)
-        else:
-            result = backend(image)
-    except TypeError:
-        try:
-            result = backend(image)
-        except Exception:
-            return gray, threshold, fallback
-    except Exception:
-        return gray, threshold, fallback
-
-    if isinstance(result, np.ndarray):
-        processed = result
-    elif isinstance(result, Image.Image):
-        if getattr(backend, "__module__", "") == "support.preprocessing" and result is image:
-            return gray, threshold, fallback
-        processed = np.asarray(result.convert("L"), dtype=np.float32)
-        if processed.max() > 1:
-            processed /= 255.0
-    else:
-        return gray, threshold, fallback
-
-    if processed.shape != (size, size):
-        try:
-            processed = cv2.resize(
-                np.asarray(processed, dtype=np.float32),
-                (size, size),
-                interpolation=cv2.INTER_AREA,
-            )
-        except Exception:
-            return gray, threshold, fallback
-
-    if processed.dtype != np.float32:
-        processed = processed.astype(np.float32)
-    if float(np.max(processed)) > 1.0:
-        processed /= 255.0
-    return gray, threshold, np.clip(processed, 0.0, 1.0)
+        return local_preprocess(image, size)
+    except (ValueError, TypeError):
+        gray = np.asarray(pil_to_rgb(image).convert("L"))
+        return gray, np.zeros_like(gray), np.zeros((size, size), dtype=np.float32)
 
 
 def normalize_result(result: Any, mode: str) -> dict[str, Any]:
@@ -239,6 +191,7 @@ def normalize_result(result: Any, mode: str) -> dict[str, Any]:
     if isinstance(prediction, np.generic):
         prediction = prediction.item()
     prediction = str(prediction)
+    prediction = LATEX_SYMBOLS.get(prediction, prediction)
 
     normalized_confidence = None
     if confidence is not None:

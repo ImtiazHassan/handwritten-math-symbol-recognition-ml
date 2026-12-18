@@ -119,6 +119,11 @@ and the lowercase letters a b d e f g h n q r t), downloaded from NIST.
 `support/preprocessing.py`**, so an uploaded photo or a drawing reaches the
 model looking exactly like the training data (same threshold, centring,
 4-pixel border, and a minimum stroke width of 3.5 px, measured from EMNIST).
+Phone photos get extra steps first: they are shrunk to 600 px, shadows and
+uneven light are removed (the local paper colour is estimated with a large
+median filter and ink is measured against it), and dust or the table edge
+at the photo border is ignored. On the 8,748-symbol math test set this photo
+handling leaves the accuracy unchanged (90.88%).
 
 ## Measured results
 
@@ -291,6 +296,9 @@ confidence is displayed only when a real value is returned.
   EMNIST Balanced classes (lowercase c i j k l m o p s u v w x y z are read as
   their capitals).
 - The app recognizes isolated characters and symbols, not complete equations.
+- Symbols outside the 90 math classes cannot be predicted; the model answers
+  with the closest known shape (e.g. `ρ` → `P`, `ω` → `∞`). `ρ`, `ω` and `÷`
+  have too few examples in OffHME to train on.
 - Accuracy varies with image quality, cropping, pen thickness, and background
   clutter.
 - The math model only predicts labels available in its checkpoint.

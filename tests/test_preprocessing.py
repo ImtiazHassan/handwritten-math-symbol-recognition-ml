@@ -6,7 +6,7 @@ from PIL import Image, ImageDraw
 
 from support.preprocessing import (
     preprocess_image, load_grayscale, to_ink_mask, otsu_threshold,
-    stroke_width, thicken_thin_strokes, MIN_STROKE,
+    stroke_width, thicken_thin_strokes, MIN_STROKE, flatten_lighting,
 )
 
 
@@ -237,3 +237,56 @@ def test_ruled_lines_do_not_shrink_the_letter():
     ink_rows = int((result > 0.3).any(axis=1).sum())
     # the letter fills the middle 20x20 box (4-pixel border), not a thin strip
     assert ink_rows >= 18, "the tall letter should fill most of the 20-pixel box"
+
+
+# step 7: phone photos -- shadows, thin pen lines, dust
+
+def make_shaded_photo(draw, dust=True):
+    # 900x900 "photo": paper getting darker to the right (shadow) plus noise,
+    # a thin pen drawing, and optionally two specks of dust far away
+    rng = np.random.default_rng(0)
+    _, xx = np.mgrid[0:900, 0:900]
+    paper = 200 - 0.06 * xx + rng.normal(0, 3, (900, 900))
+    img = Image.fromarray(np.clip(paper, 0, 255).astype(np.uint8))
+    d = ImageDraw.Draw(img)
+    draw(d)
+    if dust:
+        d.ellipse([80, 820, 84, 824], fill=90)
+        d.ellipse([850, 60, 853, 63], fill=90)
+    return img
+
+
+def test_shaded_photo_with_thin_pen_is_found():
+    # before the fix: the shadowed border flipped the colours, or Otsu split
+    # light paper from shaded paper and reported "no handwriting"
+    img = make_shaded_photo(lambda d: d.line([(450, 250), (450, 650)], fill=40, width=6))
+    out = preprocess_image(img)
+    rows = np.flatnonzero((out > 0.3).any(axis=1))
+    cols = np.flatnonzero((out > 0.3).any(axis=0))
+    assert rows.max() - rows.min() >= 18      # a tall line fills the 20-pixel box
+    assert cols.max() - cols.min() <= 10      # and stays thin, not a filled page
+    assert out[0, 0] == 0.0 and out[-1, -1] == 0.0
+
+
+def test_loops_are_not_filled_in_photos():
+    # the inside of a drawn loop is paper, not ink
+    img = make_shaded_photo(lambda d: d.ellipse([300, 300, 600, 600], outline=40, width=6))
+    out = preprocess_image(img)
+    assert out[14, 14] < 0.2                  # centre of the "O" stays dark (paper)
+
+
+def test_dust_is_removed_but_the_dot_of_i_is_kept():
+    def letter_i(d):
+        d.line([(450, 380), (450, 620)], fill=40, width=8)
+        d.ellipse([440, 300, 460, 320], fill=40)
+
+    out = preprocess_image(make_shaded_photo(letter_i))
+    rows = np.flatnonzero((out > 0.3).any(axis=1))
+    assert rows.min() <= 5 and rows.max() >= 22   # dot (top) and stem (bottom) both kept
+    clean = preprocess_image(make_shaded_photo(letter_i, dust=False))
+    assert np.abs(out - clean).max() < 0.05       # the far dust changed nothing
+
+
+def test_small_images_skip_the_photo_path():
+    # 28x28 training images must not go through flattening
+    assert flatten_lighting(np.zeros((28, 28), np.uint8)) is None

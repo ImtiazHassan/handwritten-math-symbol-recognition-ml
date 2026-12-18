@@ -31,6 +31,13 @@ MIN_CONTRAST = 30
 # percentile 3.9). Thinner strokes are thickened to this width first.
 MIN_STROKE = 3.5
 
+# Photos are shrunk so their longest side is at most this many pixels.
+MAX_SIDE = 600
+
+# Images at least this big (shortest side, after shrinking) are treated as
+# photos: shadows and uneven light are removed before finding the ink.
+FLATTEN_MIN_SIDE = 200
+
 
 def load_grayscale(image):
     # load an image and return a 2d grayscale numpy array (uint8, 0-255)
@@ -118,6 +125,81 @@ def make_dark_ink(array):
     return array
 
 
+def shrink_large(array, max_side=MAX_SIDE):
+    # Phone photos are 1000-4000 pixels; the model only needs 28. Shrinking
+    # first makes the next steps fast and smooths camera noise.
+    height, width = array.shape
+    scale = max_side / max(height, width)
+    if scale >= 1:
+        return array
+    size = (max(1, round(width * scale)), max(1, round(height * scale)))
+    return cv2.resize(array, size, interpolation=cv2.INTER_AREA)
+
+
+def flatten_lighting(array):
+    # Remove shadows and uneven light from a photo.
+    # Returns the image as dark ink on an evenly white (255) background,
+    # or None if it is not a photo-sized image (small images such as the
+    # 28x28 training images are already clean and keep the simple path).
+    #
+    # How: a big median filter gives the paper brightness at each point
+    # (in any big window most pixels are paper, so the median is paper, even
+    # in a shadow). Ink strength = how far a pixel is from the local paper,
+    # so a shadow is not ink, and a light pencil line on bright paper still is.
+    height, width = array.shape
+    if min(height, width) < FLATTEN_MIN_SIDE:
+        return None
+    # Big window (half the image): light changes slowly across a page, and a
+    # thick marker stroke must stay well under half of the window.
+    k = min(255, max(15, min(height, width) // 2)) | 1
+    paper = cv2.medianBlur(array, k).astype(np.int16)
+    img = array.astype(np.int16)
+    dark_ink, light_ink = paper - img, img - paper
+    # the ink is the colour with more pixels clearly away from the paper
+    # (dark pen on paper, or light chalk on a dark board)
+    if (light_ink > MIN_CONTRAST).sum() > (dark_ink > MIN_CONTRAST).sum():
+        strength = light_ink
+    else:
+        strength = dark_ink
+    return (255 - np.clip(strength, 0, 255)).astype(np.uint8)
+
+
+def remove_specks(mask):
+    # Photos have dust and dots away from the writing. Keep the big strokes,
+    # and small pieces only if they are close to them (the dot of an "i",
+    # the two bars of "="). Drop small pieces far away.
+    count, labels, stats, centers = cv2.connectedComponentsWithStats(mask.astype(np.uint8), connectivity=8)
+    if count <= 2:
+        return mask
+    # Pieces touching the photo's edge are usually the table, the page edge
+    # or a finger. Ignore them -- unless that would leave nothing.
+    height, width = mask.shape
+    left, top = stats[1:, cv2.CC_STAT_LEFT], stats[1:, cv2.CC_STAT_TOP]
+    right = left + stats[1:, cv2.CC_STAT_WIDTH]
+    bottom = top + stats[1:, cv2.CC_STAT_HEIGHT]
+    on_edge = (left == 0) | (top == 0) | (right == width) | (bottom == height)
+    if not on_edge.all():
+        stats[1:, cv2.CC_STAT_AREA][on_edge] = 0
+        labels = np.where(np.isin(labels, np.flatnonzero(on_edge) + 1), 0, labels)
+    areas = stats[1:, cv2.CC_STAT_AREA]
+    big = np.flatnonzero(areas >= 0.1 * areas.max()) + 1
+    x0 = stats[big, cv2.CC_STAT_LEFT].min()
+    y0 = stats[big, cv2.CC_STAT_TOP].min()
+    x1 = (stats[big, cv2.CC_STAT_LEFT] + stats[big, cv2.CC_STAT_WIDTH]).max()
+    y1 = (stats[big, cv2.CC_STAT_TOP] + stats[big, cv2.CC_STAT_HEIGHT]).max()
+    reach = 0.3 * max(x1 - x0, y1 - y0)
+    keep = np.zeros(count, dtype=bool)
+    keep[big] = True
+    for i in range(1, count):
+        cx, cy = centers[i]
+        inside = x0 <= cx <= x1 and y0 <= cy <= y1
+        near = x0 - reach <= cx <= x1 + reach and y0 - reach <= cy <= y1 + reach
+        tiny = areas[i - 1] < 0.005 * areas.max()  # dust, much smaller than any pen dot
+        if inside or (near and not tiny):
+            keep[i] = True
+    return keep[labels]
+
+
 def crop_to_ink(array, mask):
     # cut away the empty space around the ink
     rows = np.any(mask, axis=1)
@@ -182,10 +264,14 @@ def preprocess_image(image, size=28, threshold=None):
         raise ValueError(f"size must be a positive integer, got {size!r}")
     size = int(size)
 
-    gray = make_dark_ink(load_grayscale(image))
+    gray = shrink_large(load_grayscale(image))
+    flat = flatten_lighting(gray)
+    gray = flat if flat is not None else make_dark_ink(gray)
     if threshold is None:
         threshold = otsu_threshold(gray)
     mask = to_ink_mask(gray, threshold)
+    if flat is not None and mask.any():
+        mask = remove_specks(mask)
 
     if not mask.any():
         raise ValueError("No visible handwriting was detected in the image.")
