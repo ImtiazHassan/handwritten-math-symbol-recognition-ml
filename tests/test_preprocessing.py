@@ -46,3 +46,18 @@ def test_preprocess_rejects_invalid_input():
 def test_preprocess_rejects_empty_array():
     with pytest.raises(ValueError, match="empty"):
         preprocess_image(np.array([]))
+
+
+def test_ruled_lines_do_not_shrink_the_letter():
+    # Blue ruled lines are only slightly darker than the paper; they must not
+    # count as ink, or the crop spans the whole page and the letter shrinks.
+    from PIL import ImageDraw
+
+    page = Image.new("RGB", (400, 400), (252, 251, 246))
+    draw = ImageDraw.Draw(page)
+    for y in range(40, 400, 70):
+        draw.line([(0, y), (400, y)], fill=(205, 218, 238), width=2)
+    draw.line([(150, 300), (200, 110), (250, 300)], fill=(28, 45, 120), width=12)  # an "A"-like shape
+    result = preprocess_image(page, 28)
+    ink_rows = int((result > 0.3).any(axis=1).sum())
+    assert ink_rows >= 24, "the tall letter should fill most of the 28-pixel height"
