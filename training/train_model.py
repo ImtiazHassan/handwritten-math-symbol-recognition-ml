@@ -19,10 +19,26 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+# EMNIST "balanced" classes, in label order: digits, upper case, and the lower
+# case letters that do not look like their capitals (c, o, s, ... are merged).
+BALANCED_LABELS = list("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabdefghnqrt")
+
+
 def emnist_to_model_format(images: np.ndarray) -> np.ndarray:
-    # EMNIST images are stored transposed; undo that and orient them correctly.
+    # EMNIST images are stored transposed. Transposing back is enough: an extra
+    # flip would train the model on mirror-image characters.
     images = np.transpose(images, (0, 2, 1, 3))
-    return np.flip(images, axis=2).astype(np.float32) / 255.0
+    return images.astype(np.float32) / 255.0
+
+
+def label_names(variant: str, num_classes: int) -> list[str]:
+    """Readable characters for each class (TFDS only names them "0", "1", ...)."""
+    if variant == "balanced":
+        if num_classes != len(BALANCED_LABELS):
+            raise ValueError(f"expected {len(BALANCED_LABELS)} balanced classes, got {num_classes}")
+        return BALANCED_LABELS
+    # "letters": class 1 is A ... class 26 is Z; other indices are unused.
+    return [chr(ord("A") + i - 1) if 1 <= i <= 26 else "?" for i in range(num_classes)]
 
 
 def main() -> None:
@@ -84,8 +100,7 @@ def main() -> None:
     accuracy = accuracy_score(y_test, predictions)
     precision, recall, f1, _ = precision_recall_fscore_support(y_test, predictions, average="weighted", zero_division=0)
 
-    labels_feature = info.features["label"]
-    labels = [str(labels_feature.int2str(index)) for index in range(num_classes)]
+    labels = label_names(args.variant, num_classes)
 
     models_dir = Path("models")
     models_dir.mkdir(parents=True, exist_ok=True)
