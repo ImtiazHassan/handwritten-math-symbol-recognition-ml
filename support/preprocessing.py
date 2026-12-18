@@ -58,7 +58,14 @@ def preprocess_image(image, size: int = 28) -> np.ndarray:
     else:
         ink_strength = np.clip(pixels - background, 0.0, 255.0)
 
-    threshold = np.where(ink_strength > 24, 255, 0).astype(np.uint8)
+    # Ink must be clearly darker than the paper. A fixed cut of 24 grey levels
+    # also catches ruled lines and shadows, so use Otsu's automatic threshold
+    # when it is stricter, and drop faint marks (ruled lines) below half of it.
+    strength = np.clip(ink_strength, 0.0, 255.0).astype(np.uint8)
+    otsu, _ = cv2.threshold(strength, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    cutoff = max(24.0, float(otsu))
+    ink_strength = np.where(ink_strength >= cutoff / 2.0, ink_strength, 0.0)
+    threshold = np.where(ink_strength > cutoff, 255, 0).astype(np.uint8)
     coordinates = cv2.findNonZero(threshold)
     if coordinates is None:
         raise ValueError("No visible handwriting was detected in the image.")
@@ -71,5 +78,11 @@ def preprocess_image(image, size: int = 28) -> np.ndarray:
     x_offset = (side - width) // 2
     square[y_offset : y_offset + height, x_offset : x_offset + width] = crop
 
-    resized = cv2.resize(square, (size, size), interpolation=cv2.INTER_LANCZOS4)
-    return (resized.astype(np.float32) / 255.0).astype(np.float32)
+    # EMNIST letters keep a small empty border, so leave 2 px around the ink
+    # (only when the output is big enough for the border to make sense).
+    margin = 2 if size >= 16 else 0
+    inner = size - 2 * margin
+    resized = cv2.resize(square, (inner, inner), interpolation=cv2.INTER_LANCZOS4)
+    output = np.zeros((size, size), dtype=np.uint8)
+    output[margin : margin + inner, margin : margin + inner] = resized
+    return (output.astype(np.float32) / 255.0).astype(np.float32)

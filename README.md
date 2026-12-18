@@ -52,8 +52,9 @@ errors instead of substituting a mock prediction.
 - One-click demo from an extracted OffHME sample, when local processed data is available.
 - Grayscale, threshold, and processed-image previews.
 - Loading indicator and graceful backend errors.
-- Prediction and optional score display, labeled as model confidence for math
-  and template similarity for the digit-template text prototype.
+- Prediction and optional score display, labeled as model confidence when a
+  trained model answers, and as template similarity for the digit-template
+  fallback.
 - Copy, clear, and upload-another-image actions.
 - Instructions and team/about sections.
 
@@ -112,10 +113,22 @@ image cannot leak across splits. Dataset download instructions, citation, and
 the listed non-commercial share-alike license are documented in
 [`data/README.md`](data/README.md).
 
-The text backend is currently a dependency-free digit-template prototype;
-it is not a trained EMNIST model and it does not recognize complete words.
-The app's text predictions should therefore be treated as a demonstration of
-the integration path, not as measured ML performance.
+The text backend uses the EMNIST CNN (letters and digits) when
+`models/character_model.keras` and `models/character_labels.json` are present
+(train them with `python training/train_model.py --variant balanced --epochs 12`).
+Without those files it falls back to the dependency-free digit-template
+prototype, which only knows the digits 0–9. It does not recognize complete words.
+
+## Measured text-model results
+
+Trained for 12 epochs with `training/train_model.py --variant balanced`, the
+47-class EMNIST CNN reached **86.16%** accuracy and **85.91%** weighted F1 on
+the 18,800-image EMNIST balanced test split (see
+[`results/evaluation.txt`](results/evaluation.txt) and the
+[confusion matrix](results/character_confusion_matrix.png)). Some of its classes are
+genuinely ambiguous in handwriting (`O`/`0`, `1`/`l`/`I`, `2`/`Z`, `5`/`S`).
+The model file is not committed (`models/` is git-ignored), so each machine
+trains it once with the command above (about 15 minutes on a laptop CPU).
 
 ## Measured math-model results
 
@@ -232,8 +245,8 @@ Features:
 
 The Chalk & Ink screenshots were taken before the InkMind merge, when the
 pipeline used an EMNIST CNN trained with `training/train_model.py` and a
-synthetic-font math model. With the current digit-template text prototype
-and the CROHME math checkpoint, the predictions differ. The mistakes visible in
+synthetic-font math model. With the 12-epoch EMNIST model and the CROHME
+math checkpoint, the predictions differ slightly. The mistakes visible in
 the screenshots (`+` read as `t`, `1` as `7`) were genuine model errors.
 
 Chalk & Ink limits: one line at a time; no fractions, powers or other 2-D
@@ -253,8 +266,8 @@ confidence is displayed only when a real value is returned.
 
 ## Model limitations
 
-- The current text recognizer is a digit-template prototype, not a trained
-  handwritten-word model.
+- Without the trained EMNIST model files, text mode falls back to the
+  digit-template prototype (digits only).
 - The app recognizes isolated characters and symbols, not complete equations.
 - Accuracy varies with image quality, cropping, pen thickness, and background
   clutter.
@@ -263,8 +276,8 @@ confidence is displayed only when a real value is returned.
 
 ## Future work
 
-- Replace the digit-template text prototype with an EMNIST-trained character
-  model and evaluate it on a separate held-out set.
+- Evaluate the EMNIST character model on handwriting from writers outside
+  EMNIST, and fine-tune it on lined-paper photos.
 - Collect consented handwriting from writers outside the training data and
   report external-writer results separately from OffHME test metrics.
 - Explore symbol segmentation and equation reconstruction only after the

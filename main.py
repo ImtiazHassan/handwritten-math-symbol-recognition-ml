@@ -232,8 +232,20 @@ def normalize_result(result: Any, mode: str) -> dict[str, Any]:
     }
 
 
+def trained_text_model() -> bool:
+    """True when text mode uses the trained EMNIST model instead of templates."""
+    module = optional_import("support.text_recognizer")
+    check = getattr(module, "character_model_available", None)
+    try:
+        return bool(check()) if callable(check) else False
+    except Exception:
+        return False
+
+
 def score_label(mode: str) -> str:
-    return "Template similarity" if mode == "text" else "Model confidence"
+    if mode == "text" and not trained_text_model():
+        return "Template similarity"
+    return "Model confidence"
 
 
 def copy_result_button_html(prediction: str) -> str:
@@ -502,7 +514,12 @@ def recognition_page() -> None:
             label_visibility="collapsed",
             horizontal=True,
         )
-        if mode == "text":
+        if mode == "text" and trained_text_model():
+            st.caption(
+                "Text mode uses the trained EMNIST model (digits and letters). "
+                "Its score is the model's softmax confidence."
+            )
+        elif mode == "text":
             st.caption(
                 "Text mode currently recognizes digits with built-in templates. "
                 "Its score is shape similarity, not calibrated model confidence."

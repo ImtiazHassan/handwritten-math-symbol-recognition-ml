@@ -107,9 +107,15 @@ def test_normalize_result_supports_prediction_and_label_keys() -> None:
     assert label["confidence"] == 0.91
 
 
-def test_score_label_distinguishes_template_similarity_from_model_confidence() -> None:
+def test_score_label_distinguishes_template_similarity_from_model_confidence(monkeypatch) -> None:
+    monkeypatch.setattr(app, "trained_text_model", lambda: False)
     assert app.score_label("text") == "Template similarity"
     assert app.score_label("math") == "Model confidence"
+
+
+def test_score_label_uses_model_confidence_with_trained_text_model(monkeypatch) -> None:
+    monkeypatch.setattr(app, "trained_text_model", lambda: True)
+    assert app.score_label("text") == "Model confidence"
 
 
 def test_copy_result_html_escapes_prediction_content() -> None:
@@ -209,7 +215,10 @@ def test_streamlit_ui_renders_and_navigates_without_server() -> None:
     )
 
 
-def test_streamlit_ui_uploads_and_recognizes_text_without_model() -> None:
+def test_streamlit_ui_uploads_and_recognizes_text_without_model(monkeypatch) -> None:
+    import support.text_recognizer as text_recognizer
+
+    monkeypatch.setattr(text_recognizer, "character_model_available", lambda: False)
     app_test = AppTest.from_file(str(app.ROOT / "app.py"), default_timeout=20).run()
     recognize_button = next(
         button for button in app_test.button if button.label == "Recognize Handwriting"

@@ -7,13 +7,22 @@ from pathlib import Path
 
 import numpy as np
 
+from . import model_loader
 from .model_loader import load_character_model
 from .preprocessing import preprocess_image
 
+_MODEL_DIR = Path(__file__).resolve().parents[1] / "models"
 _LABELS_CANDIDATES = (
-    Path("models/character_labels.json"),
-    Path("models/emnist_labels.json"),
+    _MODEL_DIR / "character_labels.json",
+    _MODEL_DIR / "emnist_labels.json",
 )
+
+
+def character_model_available() -> bool:
+    """Return True when a trained character model and its label map are present."""
+    has_model = any(path.is_file() for path in model_loader._CHARACTER_MODEL_CANDIDATES)
+    has_labels = any(path.is_file() for path in _LABELS_CANDIDATES)
+    return has_model and has_labels
 
 
 def _load_labels() -> list[str]:
@@ -43,8 +52,11 @@ def _as_model_input(image: object) -> np.ndarray:
         and image.dtype == np.float32
         and image.shape in ((_INPUT_SIZE, _INPUT_SIZE), (_INPUT_SIZE, _INPUT_SIZE, 1))
     ):
-        return image if image.ndim == 3 else image[..., np.newaxis]
-    return preprocess_image(image)
+        processed = image
+    else:
+        processed = np.asarray(preprocess_image(image), dtype=np.float32)
+    # The CNN expects one channel: (28, 28, 1).
+    return processed if processed.ndim == 3 else processed[..., np.newaxis]
 
 
 def predict_character(image: object) -> dict:
