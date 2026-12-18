@@ -308,4 +308,4 @@ Update every week (or after each pull request).
 | Ahnaf | | | |
 | Sonali | | | |
 | Imtiaz | Interface + `preprocess_image` | In progress | |
-| Muntaha | | | |
+| Muntaha | App (Chalk & Ink), system tests, README, screenshots | Done — ready for review | Text mode needs the trained EMNIST model |
