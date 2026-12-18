@@ -1,10 +1,15 @@
-"""A very simple handwritten digit recognizer.
+"""Handwritten character recognition.
 
-Important: this file does not train a machine-learning model yet. Instead, it
-uses a collection of example digit shapes written by hand in the code. The
-program compares a new image with those shapes and chooses the closest one.
+recognize_text() is the agreed interface (docs/architecture.md): it takes a
+preprocessed 28x28 float32 array and uses the trained EMNIST Balanced CNN
+(models/text_emnist_cnn.pt, made by training/train_text_cnn.py). It knows 47
+classes: digits, capital letters and the lowercase letters a b d e f g h n q r t.
 
-The process is:
+The rest of this file is the original template prototype (predict_character),
+kept for the tests and as a fallback. It does not use a trained model: it
+compares the image with built-in 5x7 digit shapes and chooses the closest one.
+
+The template process is:
 
 1. Accept an image.
 2. Convert the image into a grid of dark and light cells.
@@ -19,8 +24,76 @@ handwriting system would normally use a trained machine-learning model.
 
 from __future__ import annotations
 
+import numbers
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Iterable, Sequence
+
+import numpy as np
+
+INPUT_SIZE = 28
+MODEL_PATH = Path(__file__).resolve().parents[1] / "models" / "text_emnist_cnn.pt"
+
+_model = None
+_classes: tuple[str, ...] = ()
+
+
+def _load_model():
+    """Load the trained EMNIST checkpoint once and cache it."""
+    global _model, _classes
+    if _model is None:
+        if not MODEL_PATH.is_file():
+            raise FileNotFoundError(
+                f"Text recognition model not found at {MODEL_PATH}. "
+                "Generate it with `python training/train_text_cnn.py`."
+            )
+        import torch
+
+        from support.text_model import TextCNN
+
+        checkpoint = torch.load(MODEL_PATH, map_location="cpu", weights_only=True)
+        if checkpoint.get("input_size") != INPUT_SIZE:
+            raise ValueError(
+                f"Model expects input size {checkpoint.get('input_size')}, "
+                f"but this recognizer expects {INPUT_SIZE}"
+            )
+        classes = tuple(checkpoint["classes"])
+        model = TextCNN(num_classes=len(classes))
+        model.load_state_dict(checkpoint["state_dict"])
+        model.eval()
+        _model, _classes = model, classes
+    return _model, _classes
+
+
+def supported_characters() -> tuple[str, ...]:
+    """Characters the trained model can output."""
+    return _load_model()[1]
+
+
+def recognize_text(image: np.ndarray) -> dict[str, str | float]:
+    """Predict one character from a preprocessed 28x28 image.
+
+    Input: float32 array (28, 28), values 0-1, white ink on black
+    (the output of support.preprocessing.preprocess_image).
+    Output: {"text": "A", "confidence": 0.97}
+    """
+    if not isinstance(image, np.ndarray):
+        raise TypeError("image must be a NumPy array")
+    if image.shape != (INPUT_SIZE, INPUT_SIZE):
+        raise ValueError(f"Expected shape ({INPUT_SIZE}, {INPUT_SIZE}), but received {image.shape}")
+    if image.dtype != np.float32:
+        raise TypeError("image must have dtype float32")
+    if not np.isfinite(image).all() or image.min() < 0.0 or image.max() > 1.0:
+        raise ValueError("pixel values must be finite and between 0.0 and 1.0")
+
+    import torch
+
+    model, classes = _load_model()
+    tensor = torch.from_numpy(image.copy()).unsqueeze(0).unsqueeze(0)
+    with torch.inference_mode():
+        probabilities = torch.softmax(model(tensor), dim=1)[0]
+    index = int(probabilities.argmax().item())
+    return {"text": classes[index], "confidence": float(probabilities[index].item())}
 
 # A Bitmap is a grid of True/False values.
 # True means "this cell contains ink"; False means "this cell is background".
@@ -102,7 +175,9 @@ def _to_bitmap(image: object) -> Bitmap:
     if not rows or not all(rows):
         return []
     values = [pixel for row in rows for pixel in row]
-    numeric_values = [pixel for pixel in values if isinstance(pixel, (int, float))]
+    # numbers.Real also covers NumPy pixels (np.float32 is not a Python float);
+    # without it a 0-1 float image was read as 0-255 and every pixel became ink
+    numeric_values = [pixel for pixel in values if isinstance(pixel, numbers.Real)]
     # If the largest number is 1, we assume the image already uses only 0 and
     # 1. Otherwise, we assume normal grayscale values from 0 to 255.
     binary = bool(numeric_values) and max(numeric_values) <= 1
@@ -115,8 +190,9 @@ def _to_bitmap(image: object) -> Bitmap:
                 # average brightness.
                 pixel = sum(pixel) / len(pixel)
             if binary:
-                # In a binary image, 1 means ink and 0 means background.
-                converted.append(pixel > 0)
+                # In a 0-1 image, 1 means ink and 0 means background.
+                # (0.5, not 0: resized images have faint grey edges)
+                converted.append(pixel > 0.5)
             else:
                 # In a grayscale image, values below 128 are dark ink.
                 converted.append(pixel < 128)

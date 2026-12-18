@@ -1,0 +1,4 @@
+Math symbol model evaluation
+Training source: documented synthetic training set
+Test samples: 100
+Accuracy: 0.960000

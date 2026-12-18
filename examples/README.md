@@ -4,9 +4,27 @@ Place sample images and recognition results in this directory.
 
 The initial text-recognition baseline is recorded in
 [text_recognition_results.json](./text_recognition_results.json). It evaluates
-five isolated 5-by-7 character samples and reports 100% accuracy on that
-small, reproducible sample set. The result is a smoke-test baseline, not a
-benchmark for unconstrained handwriting.
+six isolated character samples and reports 100% accuracy on that
+small, reproducible sample set. The automated tests also pass a padded
+grayscale image to the same `predict(image)` function. The result is a
+smoke-test baseline, not a benchmark for unconstrained handwriting.
+
+## App samples (`samples/`)
+
+Inputs for the app's **Try a sample** option, so the app can be tried without
+a photo. Regenerate them with `python examples/make_samples.py`.
+
+| File | Shows | Used in |
+|---|---|---|
+| `teacher_notes.pdf` | Two pages of class notes: `x + 5 = 10`, `y = 2 × 3`, `HELLO`, `12 ÷ 4 = 3`, `CSE 445` | Decode notes (PDF input, page picker, crop) |
+| `board_photo.jpg` | `7 × 8 = 56` in chalk on a green board | Decode notes (chalkboard detection) |
+| `student_word.png` | `HELLO` on ruled paper | Decode notes (word, text mode) |
+| `check_letter_A.png` | One letter `A` in blue pen | Check my handwriting |
+
+These samples are **synthetic**: each character is drawn separately in a
+handwriting-style font with random size, rotation and baseline jitter. They are
+demo inputs only. They are never used to train or evaluate a model, and the
+predictions on them are not reported as results.
 
 ## Preprocessing before/after
 

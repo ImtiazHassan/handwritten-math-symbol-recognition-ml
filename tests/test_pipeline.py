@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 
-from support import pipeline, text_recognizer
+from support import math_recognizer, pipeline, text_recognizer
 from support.pipeline import run_pipeline
 
 
@@ -17,7 +17,8 @@ def make_plus_image():
     return img
 
 
-def test_math_mode_returns_recognizer_dictionary():
+def test_math_mode_returns_recognizer_dictionary(monkeypatch):
+    monkeypatch.setattr(math_recognizer, "recognize_math", lambda image: {"label": "+", "confidence": 0.95})
     result = run_pipeline(make_plus_image(), "math")
     assert set(result) == {"label", "confidence"}
     assert isinstance(result["label"], str)
@@ -57,12 +58,12 @@ def test_pipeline_uses_each_recognizers_input_size(monkeypatch):
 
 
 def test_unknown_mode_raises_value_error():
-    with pytest.raises(ValueError, match="Unknown mode"):
+    with pytest.raises(ValueError, match="mode must be 'text' or 'math'"):
         run_pipeline(make_plus_image(), "music")
 
 
 def test_blank_image_raises_value_error():
-    with pytest.raises(ValueError, match="No handwriting"):
+    with pytest.raises(ValueError, match="No visible handwriting"):
         run_pipeline(Image.new("L", (50, 50), 255), "math")
 
 

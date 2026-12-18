@@ -5,11 +5,16 @@ Owner: Imtiaz
 Turns a raw image (photo, scan, upload) into the format agreed in
 docs/architecture.md: NumPy float32 array of shape (size, size), values 0-1,
 white ink (1.0) on a black background (0.0), character centred in a square.
+
+Both models are trained on images that went through this same function
+(see training/), so an uploaded photo reaches the model looking exactly like
+the training data.
 """
 import os
 
-from PIL import Image
+import cv2
 import numpy as np
+from PIL import Image, ImageOps
 
 # Empty border kept around the character, as a fraction of the output size.
 # For size 28 this is 4 pixels on each side, so the character fills the
@@ -20,6 +25,12 @@ MARGIN = 0.15
 # count as handwriting. Below this the image is treated as blank.
 MIN_CONTRAST = 30
 
+# Thinnest stroke (in pixels of a 28x28 output) we let through. A pen photo
+# shrunk to 28x28 often leaves strokes about 1 pixel wide, while EMNIST
+# training strokes are about 4.5 pixels wide (measured: median 4.5, 10th
+# percentile 3.9). Thinner strokes are thickened to this width first.
+MIN_STROKE = 3.5
+
 
 def load_grayscale(image):
     # load an image and return a 2d grayscale numpy array (uint8, 0-255)
@@ -28,9 +39,14 @@ def load_grayscale(image):
     if isinstance(image, (str, os.PathLike)):
         image = Image.open(image)
     elif isinstance(image, np.ndarray):
+        if image.size == 0:
+            raise ValueError("Image is empty")
         if image.ndim not in (2, 3):
             raise ValueError(f"Expected a 2D or 3D array, got {image.ndim}D")
-        image = Image.fromarray(np.asarray(image, dtype=np.uint8))
+        array = np.asarray(image)
+        if np.issubdtype(array.dtype, np.floating) and array.max() <= 1.0:
+            array = array * 255.0  # 0-1 floats -> 0-255
+        image = Image.fromarray(np.clip(array, 0, 255).astype(np.uint8))
     elif hasattr(image, "read"):
         image = Image.open(image)
     elif not isinstance(image, Image.Image):
@@ -38,7 +54,8 @@ def load_grayscale(image):
             f"Expected a file path, PIL image, NumPy array or file, "
             f"got {type(image).__name__}"
         )
-    gray = image.convert("L")
+    # phone photos store their rotation separately; apply it
+    gray = ImageOps.exif_transpose(image).convert("L")
     array = np.asarray(gray)
 
     if array.shape[0] == 0 or array.shape[1] == 0:
@@ -122,22 +139,48 @@ def pad_to_square(array):
     return canvas
 
 
-def preprocess_image(image, size, threshold=None):
+def stroke_width(mask):
+    # Average stroke width of the ink, in pixels.
+    # For a stroke of width w, the distance from its pixels to the nearest
+    # background pixel averages about w / 4.
+    padded = np.pad(mask.astype(np.uint8), 1)
+    distance = cv2.distanceTransform(padded, cv2.DIST_L2, 3)
+    inside = distance[padded > 0]
+    return 4.0 * float(inside.mean()) if inside.size else 0.0
+
+
+def thicken_thin_strokes(ink, mask, scale, min_stroke=MIN_STROKE):
+    # If the strokes would be thinner than min_stroke after shrinking by
+    # `scale`, widen them (grey dilation) at full resolution first.
+    width_after = stroke_width(mask) * scale
+    if width_after >= min_stroke or scale <= 0:
+        return ink
+    grow = (min_stroke - width_after) / scale  # extra width needed, full-res px
+    radius = int(np.ceil(grow / 2))
+    if radius < 1:
+        return ink
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * radius + 1, 2 * radius + 1))
+    padded = np.pad(ink, radius)
+    return cv2.dilate(padded, kernel)
+
+
+def preprocess_image(image, size=28, threshold=None):
     """Prepare a raw image for the recognizers.
 
     Steps: grayscale -> dark ink check -> threshold -> crop to ink ->
-    invert to white ink on black -> pad to square -> resize into the
-    middle box -> scale to 0-1 -> add empty border.
+    invert to white ink on black -> thicken thin strokes -> pad to square ->
+    resize into the middle box -> scale to 0-1 -> add empty border.
 
     threshold: None (default) picks it automatically with Otsu's method,
     so faint or low-contrast handwriting still works. Pass a number
     (0-255) to use a fixed threshold instead.
 
-    Returns a float32 array of shape (size, size). A blank image (no ink
-    found) returns all zeros.
+    Returns a float32 array of shape (size, size).
+    Raises ValueError if no handwriting is found.
     """
-    if isinstance(size, bool) or not isinstance(size, int) or size < 1:
+    if isinstance(size, bool) or not isinstance(size, (int, np.integer)) or size < 1:
         raise ValueError(f"size must be a positive integer, got {size!r}")
+    size = int(size)
 
     gray = make_dark_ink(load_grayscale(image))
     if threshold is None:
@@ -145,7 +188,7 @@ def preprocess_image(image, size, threshold=None):
     mask = to_ink_mask(gray, threshold)
 
     if not mask.any():
-        return np.zeros((size, size), dtype=np.float32)
+        raise ValueError("No visible handwriting was detected in the image.")
 
     # how bright the paper is: the typical non-ink pixel
     # (white paper is ~255, a dim photo might be ~120)
@@ -162,12 +205,14 @@ def preprocess_image(image, size, threshold=None):
     ink = np.clip((paper - gray.astype(np.float32)) / contrast, 0.0, 1.0)
     ink[~mask] = 0.0
 
+    margin = int(round(size * MARGIN))
+    inner = max(1, size - 2 * margin)
+    ink = thicken_thin_strokes(ink, mask, inner / max(ink.shape))
+
     square = pad_to_square(ink)
 
     # shrink the character into the inner box, then paste it in the middle
     # of a black (size x size) image so the border stays empty
-    margin = int(round(size * MARGIN))
-    inner = max(1, size - 2 * margin)
     resized = Image.fromarray(square).resize(
         (inner, inner), Image.Resampling.LANCZOS
     )

@@ -19,9 +19,7 @@ RECOGNIZERS = {
 def get_recognizer(mode):
     # return (recognize function, input size) for a mode
     if mode not in RECOGNIZERS:
-        raise ValueError(
-            f"Unknown mode {mode!r}. Use one of: {', '.join(RECOGNIZERS)}"
-        )
+        raise ValueError("mode must be 'text' or 'math'")
     module, function_name = RECOGNIZERS[mode]
     recognize = getattr(module, function_name, None)
     size = getattr(module, "INPUT_SIZE", None)
@@ -42,13 +40,12 @@ def run_pipeline(image, mode):
     image: file path, PIL image, NumPy array, or uploaded file
     mode:  "text" or "math"
 
-    Returns the recognizer's dictionary, e.g. {"label": "+", "confidence": 0.93}.
-    Raises ValueError for an unknown mode or an image with no handwriting.
+    Returns the recognizer's dictionary:
+      text -> {"text": "A", "confidence": 0.97}
+      math -> {"label": "+", "confidence": 0.93}
+    Raises ValueError for an unknown mode or an image with no handwriting,
+    FileNotFoundError if the trained model file is missing.
     """
     recognize, size = get_recognizer(mode)
     processed = preprocess_image(image, size)
-
-    if not processed.any():
-        raise ValueError("No handwriting found in the image")
-
     return recognize(processed)

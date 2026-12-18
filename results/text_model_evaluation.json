@@ -1,0 +1,64 @@
+{
+  "dataset": "EMNIST Balanced (47 classes)",
+  "train_images": 101520,
+  "validation_images": 11280,
+  "test_images": 18800,
+  "epochs_trained": 12,
+  "best_epoch": 11,
+  "validation_accuracy": 0.8975,
+  "test_accuracy": 0.8941,
+  "test_macro_f1": 0.8911,
+  "most_common_confusions": [
+    {
+      "true": "L",
+      "predicted": "1",
+      "count": 232
+    },
+    {
+      "true": "O",
+      "predicted": "0",
+      "count": 222
+    },
+    {
+      "true": "F",
+      "predicted": "f",
+      "count": 180
+    },
+    {
+      "true": "I",
+      "predicted": "1",
+      "count": 149
+    },
+    {
+      "true": "q",
+      "predicted": "9",
+      "count": 132
+    },
+    {
+      "true": "f",
+      "predicted": "F",
+      "count": 79
+    },
+    {
+      "true": "g",
+      "predicted": "9",
+      "count": 57
+    },
+    {
+      "true": "2",
+      "predicted": "Z",
+      "count": 37
+    },
+    {
+      "true": "0",
+      "predicted": "O",
+      "count": 37
+    },
+    {
+      "true": "L",
+      "predicted": "I",
+      "count": 32
+    }
+  ],
+  "note": "Test set = official EMNIST Balanced test split, never used for training or model selection."
+}

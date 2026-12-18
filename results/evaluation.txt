@@ -1,0 +1,3 @@
+No trained character model is present yet.
+Accuracy, precision, recall, and confusion matrix have not been generated because the EMNIST training run has not been completed.
+Run: python training/train_model.py --variant balanced --epochs 12

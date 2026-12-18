@@ -4,7 +4,10 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 
-from support.preprocessing import preprocess_image, load_grayscale, to_ink_mask, otsu_threshold
+from support.preprocessing import (
+    preprocess_image, load_grayscale, to_ink_mask, otsu_threshold,
+    stroke_width, thicken_thin_strokes, MIN_STROKE,
+)
 
 
 def make_line_image():
@@ -105,10 +108,9 @@ def test_preprocess_image_handles_light_ink_on_dark():
     assert np.allclose(normal, inverted, atol=1e-5)
 
 
-def test_preprocess_image_blank_returns_zeros():
-    out = preprocess_image(Image.new("L", (50, 50), 255), 28)
-    assert out.shape == (28, 28)
-    assert not out.any()
+def test_preprocess_image_blank_raises_clear_error():
+    with pytest.raises(ValueError, match="No visible handwriting"):
+        preprocess_image(Image.new("L", (50, 50), 255), 28)
 
 
 def test_preprocess_image_respects_size():
@@ -148,7 +150,8 @@ def test_otsu_threshold_returns_zero_for_blank_paper():
 def test_faint_pencil_is_found():
     # light grey pencil on white paper: a fixed threshold of 128 misses it
     faint = make_line_image_with(ink=170, paper=220)
-    assert not preprocess_image(faint, 28, threshold=128).any()
+    with pytest.raises(ValueError, match="No visible handwriting"):
+        preprocess_image(faint, 28, threshold=128)
 
     out = preprocess_image(faint, 28)
     expected = preprocess_image(make_line_image(), 28)
@@ -164,10 +167,11 @@ def test_dim_photo_is_found():
     assert np.abs(out - expected).max() < 0.05
 
 
-def test_blank_grey_paper_returns_zeros():
+def test_blank_grey_paper_is_not_handwriting():
     rng = np.random.default_rng(1)
     paper = rng.integers(180, 195, size=(60, 60), dtype=np.uint8)
-    assert not preprocess_image(paper, 28).any()
+    with pytest.raises(ValueError, match="No visible handwriting"):
+        preprocess_image(paper, 28)
 
 
 def test_otsu_threshold_picks_middle_of_gap():
@@ -175,3 +179,45 @@ def test_otsu_threshold_picks_middle_of_gap():
     # but the middle keeps soft stroke edges, the bottom edge would lose them
     arr = load_grayscale(make_line_image_with(ink=20, paper=250))
     assert 100 < otsu_threshold(arr) < 170
+
+
+# step 5: merged from main (app compatibility)
+
+def test_preprocess_default_size_is_28():
+    assert preprocess_image(make_line_image()).shape == (28, 28)
+
+
+def test_preprocess_accepts_float_array_0_to_1():
+    # a float image in 0-1 (e.g. already scaled) is not mistaken for black
+    arr = np.ones((40, 60), dtype=np.float32)
+    arr[12:28, 20:40] = 0.0
+    out = preprocess_image(arr)
+    assert out.max() == pytest.approx(1.0)
+
+
+def test_preprocess_rejects_invalid_input():
+    with pytest.raises(TypeError):
+        preprocess_image(object())
+
+
+def test_preprocess_rejects_empty_array():
+    with pytest.raises(ValueError, match="empty"):
+        preprocess_image(np.array([]))
+
+
+# step 6: thin strokes are thickened to match the training data
+
+def test_thin_pen_strokes_are_thickened():
+    # a 2-pixel pen line on a big photo would be <1 pixel wide at 28x28
+    img = Image.new("L", (400, 400), 250)
+    ImageDraw.Draw(img).line([(200, 40), (200, 360)], fill=20, width=2)
+    out = preprocess_image(img, 28)
+    assert stroke_width(out > 0.5) >= MIN_STROKE - 1.0
+
+
+def test_thick_strokes_are_left_alone():
+    # a 20-pixel marker stroke shrunk by half is still 10 pixels wide
+    mask = np.zeros((100, 100), dtype=bool)
+    mask[10:90, 40:60] = True
+    ink = mask.astype(np.float32)
+    assert thicken_thin_strokes(ink, mask, scale=0.5) is ink

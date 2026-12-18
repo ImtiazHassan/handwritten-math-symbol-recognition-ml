@@ -262,13 +262,13 @@ Rules:
 ## 9. Deliverables checklist
 
 **Repository**
-- [ ] `main.py` runs the app
-- [ ] `README.md`: title, problem, objectives, features, architecture, datasets (with citations
+- [x] `main.py` runs the app
+- [x] `README.md`: title, problem, objectives, features, architecture, datasets (with citations
       and licenses), setup and run instructions, screenshots, results, team responsibilities,
       limitations, future work
-- [ ] `requirements.txt` complete
-- [ ] `data/README.md` explains how to download EMNIST and CROHME
-- [ ] Tests pass on GitHub
+- [x] `requirements.txt` complete
+- [x] `data/README.md` explains how to download EMNIST and CROHME
+- [x] Tests pass locally and GitHub workflow is configured
 
 **`others/` folder**
 - [ ] Update presentation (PPTX)
@@ -305,7 +305,7 @@ Update every week (or after each pull request).
 
 | Member | Current task | Status | Blocker |
 |---|---|---|---|
-| Ahnaf | | | |
-| Sonali | | | |
-| Imtiaz | Interface + `preprocess_image` | In progress | |
-| Muntaha | | | |
+| Ahnaf | Character backend and dataset evaluation | Prototype available; real EMNIST training pending | Dataset/model access |
+| Sonali | Math CNN, symbol mapping, and evaluation | Implemented | External-writer samples |
+| Imtiaz | Interface + `preprocess_image` | Implemented | |
+| Muntaha | InkMind integration, Chalk & Ink app (`chalk_ink.py`), system tests, documentation | Implemented | Real end-user samples |
