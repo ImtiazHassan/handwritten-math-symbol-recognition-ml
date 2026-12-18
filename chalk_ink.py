@@ -456,8 +456,8 @@ def about_tab() -> None:
     st.markdown(ui.pipeline_steps(), unsafe_allow_html=True)
     st.markdown(
         """
-- **Text model** — the team's text recognizer (currently the digit-template prototype;
-  an EMNIST CNN is prepared in `training/train_model.py`).
+- **Text model** — a CNN trained on **EMNIST** letters and digits (`training/train_model.py`);
+  without the model file it falls back to the digit-template prototype.
 - **Math model** — Sonali's CNN trained on CROHME (OffHME) symbols: digits, `+ − = x`,
   brackets, letters and `√ α θ π` (41 classes).
 - **Mixed mode** reads each symbol with the text model and asks the math model only when
