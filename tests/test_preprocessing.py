@@ -14,7 +14,7 @@ def test_preprocess_grayscale_image():
         for y in range(14, 34):
             pixels[x, y] = 0
     result = preprocess_image(image)
-    assert result.shape == (28, 28, 1)
+    assert result.shape == (28, 28)
     assert result.dtype == np.float32
     assert 0.0 <= float(result.min()) <= float(result.max()) <= 1.0
 
@@ -23,18 +23,18 @@ def test_preprocess_accepts_integer_size():
     image = np.full((40, 60, 3), 255, dtype=np.uint8)
     image[12:28, 20:40] = 0
     result = preprocess_image(image, 32)
-    assert result.shape == (32, 32, 1)
+    assert result.shape == (32, 32)
 
 
 def test_preprocess_numpy_rgb_image():
     image = np.full((40, 60, 3), 255, dtype=np.uint8)
     image[12:28, 20:40] = 0
     result = preprocess_image(image)
-    assert result.shape == (28, 28, 1)
+    assert result.shape == (28, 28)
 
 
 def test_preprocess_rejects_blank_image():
-    with pytest.raises(ValueError, match="blank"):
+    with pytest.raises(ValueError, match="No visible handwriting"):
         preprocess_image(np.full((28, 28), 255, dtype=np.uint8))
 
 

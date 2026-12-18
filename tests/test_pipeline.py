@@ -15,7 +15,7 @@ def test_pipeline_rejects_unknown_mode():
 
 
 def test_pipeline_accepts_math_alias(monkeypatch):
-    monkeypatch.setattr("support.pipeline.preprocess_image", lambda image, size: np.zeros((28, 28, 1), dtype=np.float32))
+    monkeypatch.setattr("support.pipeline.preprocess_image", lambda image, size: np.zeros((28, 28), dtype=np.float32))
     monkeypatch.setattr("support.pipeline.recognize_math", lambda image: {"label": "+", "confidence": 0.95})
 
     assert run_pipeline(object(), "math") == {"label": "+", "confidence": 0.95}

@@ -4,7 +4,15 @@ pillow>=10.0
 matplotlib>=3.8
 opencv-python>=4.8
 scikit-learn>=1.3
+# Models: EMNIST loading and CNNs (Ahnaf, Sonali)
 tensorflow>=2.16
 tensorflow-datasets>=4.9
-streamlit>=1.30
+torch>=2.2
+torchvision>=0.17
+
+# Web app (Muntaha)
+# 1.52 adds st.html(unsafe_allow_javascript=True), used by the Copy result button.
+streamlit>=1.52
+
+# Tests
 pytest>=7.4
