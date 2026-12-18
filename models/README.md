@@ -1,6 +1,7 @@
 # Trained models
 
-Model artifacts are generated locally and are not committed.
+The two models the app uses are committed (2.3 MB + 1 MB), so the app works
+right after cloning. Other model files are generated locally and not committed.
 
 ## Files the app uses
 
@@ -11,8 +12,7 @@ Model artifacts are generated locally and are not committed.
 
 Both scripts pass every training image through `support/preprocessing.py`
 first, so training images match what the app sends to the models. The class
-order is stored inside each checkpoint. Copy these two files into `models/`
-to run the app without training.
+order is stored inside each checkpoint. Re-run the scripts only to retrain.
 
 ## CROHME / OffHME PyTorch math symbol CNN
 

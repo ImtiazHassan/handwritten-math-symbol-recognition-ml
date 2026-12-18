@@ -180,8 +180,8 @@ model is missing.
 
 The text model is made the same way (`python training/train_text_cnn.py`,
 EMNIST download described in [`data/README.md`](data/README.md)) and saved as
-`models/text_emnist_cnn.pt`. Model files are not committed; teammates can copy
-the two `.pt` files into `models/` instead of training.
+`models/text_emnist_cnn.pt`. Both `.pt` files are small (3.3 MB together) and
+are committed, so a fresh clone can run the app without training.
 
 | Training script | Time on a 6-core laptop CPU |
 |---|---|
