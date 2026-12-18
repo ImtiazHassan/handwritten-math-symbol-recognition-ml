@@ -5,6 +5,7 @@ import pytest
 
 from support.model_loader import load_character_model
 from support.recognizer import predict_character
+from support.text_recognizer import predict_character as predict_digit
 
 
 def test_character_prediction_interface(monkeypatch):
@@ -25,3 +26,12 @@ def test_missing_character_model_has_clear_error(monkeypatch):
     monkeypatch.setattr("support.model_loader._CHARACTER_MODEL_CANDIDATES", ())
     with pytest.raises(FileNotFoundError, match="character model is unavailable"):
         load_character_model()
+
+
+def test_text_recognizer_matches_a_builtin_digit_template():
+    drawing = "\n".join(
+        ("01110", "10001", "10011", "10101", "11001", "10001", "01110")
+    )
+    result = predict_digit(drawing)
+    assert result.character == "0"
+    assert result.confidence == 1.0

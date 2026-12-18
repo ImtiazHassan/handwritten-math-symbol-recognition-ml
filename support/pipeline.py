@@ -1,23 +1,29 @@
-"""End-to-end preprocessing and recognition pipeline."""
+"""End-to-end recognition pipeline."""
 
-from support.math_recognizer import INPUT_SIZE as MATH_INPUT_SIZE
+from __future__ import annotations
+
+from typing import Literal
+
 from support.math_recognizer import recognize_math
 from support.preprocessing import preprocess_image
-from support.text_recognizer import INPUT_SIZE as TEXT_INPUT_SIZE
-from support.text_recognizer import recognize_text
+from support.text_recognizer import predict_character
 
 
-def run_pipeline(image: object, mode: str = "text") -> dict:
-    """Preprocess a raw image and run the selected recognizer."""
-    if not isinstance(mode, str):
+def run_pipeline(image, mode: Literal["text", "math"]) -> dict[str, object]:
+    """Preprocess an image and route it to the requested recognizer."""
+    if mode not in ("text", "math"):
         raise ValueError("mode must be 'text' or 'math'")
 
-    normalized_mode = mode.lower().strip()
-    if normalized_mode in {"text", "character", "characters"}:
-        return recognize_text(preprocess_image(image, TEXT_INPUT_SIZE))
-    if normalized_mode in {"math", "symbol", "symbols"}:
-        return recognize_math(preprocess_image(image, MATH_INPUT_SIZE))
-    raise ValueError("mode must be 'text' or 'math'")
+    processed = preprocess_image(image, size=28)
+    if mode == "math":
+        result = recognize_math(processed)
+        return {
+            "label": result["label"],
+            "confidence": float(result["confidence"]),
+        }
 
-
-__all__ = ["run_pipeline"]
+    result = predict_character(processed)
+    return {
+        "text": result.character,
+        "confidence": float(result.confidence),
+    }

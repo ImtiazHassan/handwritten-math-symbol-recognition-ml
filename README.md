@@ -1,251 +1,303 @@
-# Handwritten Text and Mathematical Symbol Recognition
+# InkMind AI
 
-A machine learning system that recognizes handwritten English characters and
-mathematical symbols from images, with a web app — **Chalk & Ink** — that
-helps students read handwriting they struggle with.
+## Handwritten Text and Mathematical Symbol Recognition
 
-**Course:** CSE445 Machine Learning, North South University, Section 7
+InkMind AI is a Streamlit application for recognizing isolated handwritten
+characters and mathematical symbols. It is developed as the NSU CSE445
+Machine Learning project by a four-member team.
 
-![Decoding a line from a teacher's notes PDF](docs/screenshots/decode-notes.png)
+## Project overview
 
----
+The application provides a modern upload workflow, image preview,
+grayscale and threshold previews, recognition mode selection, real backend
+integration, and clear result/error states. It is intended to make the ML
+pipeline easy to demonstrate and use locally.
 
-## The problem
+## Architecture
 
-Every student has copied something from the board and later could not read
-it, or received scanned notes where one symbol decides the whole answer: is
-that a `1` or a `7`, a `×` or an `x`? Handwriting also looks very different
-from the clean images recognition models learn from: uneven lighting, chalk on
-a dark board, ruled paper, different pens and symbols that are not centred.
+```text
+Streamlit upload and mode selection
+            │
+            ├── preprocessing preview (original, grayscale, threshold, model input)
+            │
+            └── support.pipeline.run_pipeline(image, mode)
+                         │
+                         ├── support.preprocessing.preprocess_image
+                         ├── support.text_recognizer.predict_character
+                         └── support.math_recognizer.recognize_math
+                                      │
+                                      └── prediction and available score
+```
+
+The app sends the original image and selected mode through the shared pipeline.
+It presents processed views alongside the result and reports backend/model
+errors instead of substituting a mock prediction.
 
 ## Objectives
 
-1. Recognize isolated handwritten **letters and digits** (EMNIST).
-2. Recognize isolated handwritten **math symbols** (`+ − × ÷ =`).
-3. Standardize any input image into one agreed model format.
-4. Give students a simple app that reads notes symbol by symbol, shows how sure
-   the model is, and lets them correct mistakes.
-5. Evaluate the models on test data never used for training.
+- Standardize uploaded handwritten images.
+- Recognize handwritten text characters with the text backend.
+- Recognize isolated mathematical symbols with the trained math backend.
+- Present original and preprocessed images.
+- Provide honest loading, missing-model, validation, and result states.
 
-## The app: Chalk & Ink
+## Features
+
+- Professional responsive Streamlit dashboard.
+- Original dark-purple, neon-accent visual design inspired by modern learning
+  platforms.
+- PNG, JPG, and JPEG upload support.
+- Image dimensions and 10 MB file-size validation.
+- Text and mathematical-symbol recognition modes.
+- One-click demo from an extracted OffHME sample, when local processed data is available.
+- Grayscale, threshold, and processed-image previews.
+- Loading indicator and graceful backend errors.
+- Prediction and optional score display, labeled as model confidence for math
+  and template similarity for the digit-template text prototype.
+- Copy, clear, and upload-another-image actions.
+- Instructions and team/about sections.
+
+## Technology stack
+
+- Python
+- Streamlit
+- Pillow
+- OpenCV
+- NumPy
+- PyTorch
+
+## Project structure
+
+```text
+.
+├── main.py              # InkMind (main app)
+├── app.py               # InkMind module used by tests/test_app.py
+├── chalk_ink.py         # Chalk & Ink notes decoder  →  python chalk_ink.py
+├── plan.md
+├── README.md
+├── requirements.txt
+├── .gitignore
+├── .github/
+│   └── workflows/
+│       └── tests.yml
+├── support/
+│   ├── preprocessing.py
+│   ├── text_recognizer.py
+│   ├── math_recognizer.py
+│   ├── pipeline.py
+│   ├── document_input.py    # Chalk & Ink: PDF / photo loading and cropping
+│   ├── segmentation.py      # Chalk & Ink: split a line into symbols
+│   ├── note_decoder.py      # Chalk & Ink: modes, decoded line, LaTeX, verdicts
+│   ├── corrections.py       # Chalk & Ink: correction log and CSV export
+│   └── ui_components.py     # Chalk & Ink: HTML pieces
+├── models/
+│   └── README.md
+├── data/
+│   └── README.md
+├── tests/
+├── docs/
+│   ├── math_model_baseline.md
+│   ├── architecture.md
+│   ├── weekly-progress.md
+│   └── screenshots/
+├── examples/
+└── others/
+```
+
+## Dataset information
+
+The math model uses symbol crops from the offline CROHME 2023 OffHME dataset.
+The source-formula split is train/validation/test, so crops from a formula
+image cannot leak across splits. Dataset download instructions, citation, and
+the listed non-commercial share-alike license are documented in
+[`data/README.md`](data/README.md).
+
+The text backend is currently a dependency-free digit-template prototype;
+it is not a trained EMNIST model and it does not recognize complete words.
+The app's text predictions should therefore be treated as a demonstration of
+the integration path, not as measured ML performance.
+
+## Measured math-model results
+
+On the held-out OffHME test split, the 41-class CNN achieved **96.96%**
+accuracy, **96.34%** macro F1, and **96.96%** weighted F1 on 6,710 isolated
+symbol crops. These are dataset-split results, not a claim of accuracy on new
+writers or phone-camera images. Per-class metrics, error analysis, and
+reproduction steps are in [`docs/math_model_baseline.md`](docs/math_model_baseline.md).
+
+External-writer evaluation is still pending real samples and participant
+permission. See the [external-writer evaluation protocol](docs/external-writer-evaluation.md)
+for safe collection, scoring, and reporting instructions.
+
+## Installation
+
+Requires Python 3.12 and Streamlit 1.52 or newer.
 
 ```bash
-streamlit run main.py
+python -m venv venv
 ```
 
-| Tab | Who it is for | What it does |
-|---|---|---|
-| **Decode notes** | A student who cannot read the teacher's writing | Upload a **PDF of class notes**, a scan, or a **photo of the board** (or take one with the camera). Pick the page, crop the line, choose *Text*, *Math* or *Mixed*, and decode. |
-| **Check my handwriting** | A student or teacher who wants to know if their writing is readable | Write one character, photograph it, say what you meant. The app stamps it **CLEAR**, **READABLE** or **TRY AGAIN**, with a tip for look-alike pairs (`1`/`I`, `0`/`O`, `5`/`S`, …) and a running legibility score. |
-| **Correction log** | The team (error analysis) | Every confirmed or fixed symbol is logged; shows the most common mix-ups and exports CSV. |
-| **How it works** | Everyone | The pipeline, the models, and what the system cannot do yet. |
-
-### Features
-
-- **PDF, photo, scan or camera input**: PDF pages are rendered with pdfium (up
-  to 30 pages, 15 MB).
-- **Crop tool** to select one line on a busy page, with a live preview.
-- **Line splitting**: a line is cut into symbols read left to right. The bars
-  of `=` and the dots of `÷`, `i` and `j` stay together, and wide gaps become
-  spaces between words.
-- **Chalkboard support**: light writing on a dark board is detected and flipped
-  automatically.
-- **Mixed mode** for lines such as `x + 5 = 10`: each symbol is read by the
-  text model; when it is unsure (below 60 %), the math model is asked instead.
-- **Confidence on every symbol**: unsure symbols (below 60 %) appear as pink
-  sticky notes.
-- **Correct mistakes in place**: type a fix, and the decoded line updates and
-  can be saved to the log.
-- **LaTeX output** for math lines (`7 \times 8 = 5 6`).
-- **Processing time** per symbol is shown with every result.
-- **Built-in samples** (teacher's notes PDF, chalkboard photo, a student's
-  word, one letter), so the app can be tried without a file.
-
-| Fixing a mistake (the unsure `K` is corrected to `L`) | A photo of the chalkboard |
-|---|---|
-| ![Correcting a symbol](docs/screenshots/correct-mistakes.png) | ![Chalkboard photo](docs/screenshots/chalkboard.png) |
-
-| Check my handwriting | Correction log |
-|---|---|
-| ![Handwriting check](docs/screenshots/check-handwriting.png) | ![Correction log](docs/screenshots/correction-log.png) |
-
-The screenshots use the real models trained with the scripts in `training/`.
-The mistakes they show (`+` read as `t`, `1` as `7`) are genuine model
-errors, which is exactly what the correction field is for.
-
-## How it works
-
-```
-Upload: photo · scan · PDF page · camera           main.py               (Muntaha)
-        │  crop one line
-        ▼
-segment_line(region)  → symbol crops               support/segmentation.py (Muntaha)
-        │  each crop, left to right
-        ▼
-read_symbol(crop, mode)                            support/note_decoder.py (Muntaha)
-        │
-        ▼
-run_pipeline(image, mode)                          support/pipeline.py      (Imtiaz)
-        │
-        ▼
-preprocess_image(image, size)                      support/preprocessing.py (Imtiaz)
-        │  28×28 float32, white ink on black
-   ┌────┴─────────────┐
-   ▼                  ▼
-recognize_text()   recognize_math()
-EMNIST model       math symbol model
-(Ahnaf)            (Sonali)
-   └────┬─────────────┘
-        ▼
-prediction + confidence → symbol cards · decoded line · LaTeX · correction log
-```
-
-The app never loads a model or preprocesses an image for a model itself; it
-only calls `run_pipeline()`. Every model receives one agreed format: a NumPy
-`float32` array of shape `(size, size)`, values 0–1, white ink (1.0) on a black
-background (0.0). Details: [docs/architecture.md](docs/architecture.md).
-
-## Datasets
-
-| Dataset | Used for | Source and license |
-|---|---|---|
-| **EMNIST** (balanced split, 47 classes) | Text model | [NIST](https://www.nist.gov/itl/products-and-services/emnist-dataset), downloaded automatically by TensorFlow Datasets. NIST data is public domain in the US. |
-| **CROHME** (isolated symbols) | Math model | [CROHME](https://www.isical.ac.in/~crohme/), research use. Until the conversion is complete, `training/train_math.py` can train on a documented synthetic, font-generated set (see [data/README.md](data/README.md)). |
-
-Datasets and trained models are **not committed**; see
-[data/README.md](data/README.md) and [models/README.md](models/README.md).
-
-## Setup
-
-Requires **Python 3.12** (TensorFlow does not support every newer version yet).
+Activate on Windows:
 
 ```bash
-git clone https://github.com/ImtiazHassan/handwritten-math-symbol-recognition-ml.git
-cd handwritten-math-symbol-recognition-ml
-py -3.12 -m venv .venv
-source .venv/Scripts/activate      # Git Bash on Windows
+venv\Scripts\activate
+```
+
+Install dependencies:
+
+```bash
 pip install -r requirements.txt
 ```
 
-Train the models (writes into `models/`):
+## Prepare the math model
 
-```bash
-python training/train_model.py --variant balanced --epochs 12   # text model (EMNIST)
-python training/train_math.py --epochs 15                       # math symbol model
-```
+The trained checkpoint is intentionally excluded from version control, so a
+fresh clone needs the CROHME data and a locally generated checkpoint before
+math recognition is available. Follow [`data/README.md`](data/README.md) for
+dataset acquisition and model preparation. The checkpoint must be saved as
+`models/math_symbol_cnn.pt`. Without that file, the app reports that the math
+model is missing; the text prototype remains available.
 
-Run the app:
+## Run the application
+
+Run this command from the project root:
 
 ```bash
 streamlit run main.py
 ```
 
-Without trained models the app still opens. Decoding then explains which
-model is missing and how to train it.
+Open the local URL printed by Streamlit, normally
+`http://localhost:8501`.
 
-To regenerate the sample inputs: `python examples/make_samples.py`.
+## How to use
 
-## Running the tests
+1. Upload a clear, isolated handwritten image.
+2. Choose **Handwritten Text** or **Mathematical Symbol**.
+3. Select **Recognize Handwriting**.
+4. Review the prediction, confidence when supplied, original image, and
+   processed preview.
+5. Copy or clear the result, or upload another image.
+
+Use a plain background and good lighting. Center one character or symbol
+in the frame for the most reliable result.
+
+## Second app: Chalk & Ink (notes decoder)
+
+`chalk_ink.py` is a second Streamlit app by Muntaha, built for one situation:
+a student who cannot read the teacher's handwriting on the board or in shared
+notes. It uses the same `run_pipeline` as InkMind and adds line reading,
+PDF input and corrections on top.
+
+```bash
+python chalk_ink.py
+```
+
+This starts it with its own light "notebook and chalkboard" theme, because
+`.streamlit/config.toml` holds InkMind's dark theme. (`streamlit run chalk_ink.py`
+also works, but with the dark theme.)
+
+| Tab | What it does |
+|---|---|
+| **Decode notes** | Upload a **PDF of class notes**, a scan, a **photo of the board** or take a camera photo. Pick the page, crop one line, choose *Text*, *Math* or *Mixed*, and decode it symbol by symbol. |
+| **Check my handwriting** | Write one character, photograph it, say what you meant. The app stamps it **CLEAR**, **READABLE** or **TRY AGAIN**, with tips for look-alike pairs (`1`/`I`, `0`/`O`, `5`/`S`, …) and a legibility score. |
+| **Correction log** | Every confirmed or fixed symbol is logged, with the most common mix-ups and a CSV export. |
+| **How it works** | The pipeline, the models and the limits. |
+
+Features:
+
+- **PDF input**: pages are rendered with pdfium (up to 30 pages, 15 MB).
+- **Line splitting** (`support/segmentation.py`): a cropped line is cut into
+  symbols read left to right. The bars of `=` and the dots of `÷`, `i` and `j`
+  stay together, and wide gaps become spaces between words.
+- **Chalkboard support**: light writing on a dark board is detected and flipped.
+- **Modes** (`support/note_decoder.py`): *Math* uses Sonali's CROHME model
+  (digits, `+ − = x`, brackets, `√ α θ π`, …); *Text* uses the text recognizer;
+  *Mixed* reads with the text recognizer first and asks the math model when
+  the text answer is unsure (below 60 %).
+- **Confidence on every symbol**: unsure symbols are shown as pink sticky notes.
+- **Correct mistakes in place**: type a fix; the decoded line and LaTeX update,
+  and fixes go to the correction log (`support/corrections.py`).
+- **Built-in samples** (`examples/samples/`): a teacher's notes PDF, a
+  chalkboard photo, a student's word and one letter. They are synthetic
+  (drawn in a handwriting-style font) and used for demos only, never for
+  training or evaluation.
+
+| Decoding a line from a teacher's notes PDF | Fixing a mistake |
+|---|---|
+| ![Decode notes](docs/screenshots/decode-notes.png) | ![Correcting a symbol](docs/screenshots/correct-mistakes.png) |
+
+| Chalkboard photo | Check my handwriting | Correction log |
+|---|---|---|
+| ![Chalkboard](docs/screenshots/chalkboard.png) | ![Handwriting check](docs/screenshots/check-handwriting.png) | ![Correction log](docs/screenshots/correction-log.png) |
+
+The Chalk & Ink screenshots were taken before the InkMind merge, when the
+pipeline used an EMNIST CNN trained with `training/train_model.py` and a
+synthetic-font math model. With the current digit-template text prototype
+and the CROHME math checkpoint, the predictions differ. The mistakes visible in
+the screenshots (`+` read as `t`, `1` as `7`) were genuine model errors.
+
+Chalk & Ink limits: one line at a time; no fractions, powers or other 2-D
+layouts; touching (cursive) letters are read as one symbol.
+
+## Backend integration
+
+The UI uses the shared `support.pipeline.run_pipeline` integration when available.
+It dynamically adapts to the repository's backend interfaces:
+
+- Text: `support.text_recognizer.predict_character`
+- Math: `support.math_recognizer.recognize_math`
+- Preprocessing: `support.preprocessing.preprocess_image` when usable
+
+Backend dictionaries can provide `prediction`, `label`, or `text` keys, and
+confidence is displayed only when a real value is returned.
+
+## Model limitations
+
+- The current text recognizer is a digit-template prototype, not a trained
+  handwritten-word model.
+- The app recognizes isolated characters and symbols, not complete equations.
+- Accuracy varies with image quality, cropping, pen thickness, and background
+  clutter.
+- The math model only predicts labels available in its checkpoint.
+- The backend must expose a valid model or model file for real predictions.
+
+## Future work
+
+- Replace the digit-template text prototype with an EMNIST-trained character
+  model and evaluate it on a separate held-out set.
+- Collect consented handwriting from writers outside the training data and
+  report external-writer results separately from OffHME test metrics.
+- Explore symbol segmentation and equation reconstruction only after the
+  isolated-character and isolated-symbol MVP is stable.
+
+## Team contributions
+
+| Member | ID | Role |
+|---|---|---|
+| Shidratul Muntaha | 2312328042 | Web application and documentation; Chalk & Ink app (`chalk_ink.py`), system tests |
+| Mohammad Imtiaz Hassan | 2321196642 | Image preprocessing and integration |
+| Tamanna Islam Sonali | 2312735042 | Mathematical symbol recognition |
+| Ahnaf Akib Ahmed | 2312304642 | Handwritten text recognition |
+
+## Testing
+
+Run the repository test suite:
 
 ```bash
 python -m pytest -v
 ```
 
+The test suite does not require the CROHME download or generated model
+checkpoint. Unit tests use deterministic model outputs; the local bundled
+sample check is skipped when processed OffHME data is unavailable. An
+in-process UI test exercises upload and text recognition without starting a
+Streamlit server or requiring the math checkpoint.
+
+Chalk & Ink tests:
+
 | Test file | What it checks |
 |---|---|
-| `tests/test_app.py` | **System tests**: drives the real Streamlit page (decode a PDF page, chalkboard photo, math mode with LaTeX, single-symbol mode, correction log, handwriting check, missing-model message) |
-| `tests/test_system_pipeline.py` | **Whole system**: sample PDF and chalkboard photo → crop → split → real `run_pipeline` and preprocessing → both recognizers; checks every model receives the agreed 28×28 format |
+| `tests/test_chalk_ink_app.py` | **System tests** that drive the real Chalk & Ink page: decode a PDF page, chalkboard photo, math mode with LaTeX, single-symbol mode, correction log, handwriting check, missing-model message |
+| `tests/test_system_pipeline.py` | **Whole system**: sample PDF and chalkboard photo → crop → split → real `run_pipeline` and preprocessing → recognizers; every model receives the agreed 28×28 format |
+| `tests/test_document_input.py`, `tests/test_segmentation.py`, `tests/test_note_decoder.py`, `tests/test_corrections.py`, `tests/test_ui_components.py` | PDF/image loading, line splitting, modes and LaTeX, correction log, HTML escaping |
 | `tests/test_train_model.py` | EMNIST images are transposed, not mirrored, and labels are real characters |
-| `tests/test_document_input.py` | PNG/JPEG/PDF loading, transparency, page limit, size limits, damaged files, cropping |
-| `tests/test_segmentation.py` | Left-to-right order, `=` and `÷` kept whole, word gaps, noise, chalkboard flip, multi-line warning |
-| `tests/test_note_decoder.py` | Text/math/mixed modes, missing-model fallback, LaTeX, verdicts |
-| `tests/test_corrections.py`, `tests/test_ui_components.py` | Correction log and CSV; HTML escaping of model output |
-| `tests/test_preprocessing.py`, `tests/test_pipeline.py`, `tests/test_*_recognizer.py` | Preprocessing, pipeline and recognizers |
-
-The tests also run automatically on GitHub for every push and pull request.
-
-## Results
-
-Only measured results are reported. Placeholder outputs are never results.
-
-| Model | Test data | Result | Source |
-|---|---|---|---|
-| Math symbols (`+ − × ÷ =`) | 100 held-out **synthetic** font-generated samples | accuracy 0.96 | [results/math_evaluation.txt](results/math_evaluation.txt) |
-| Text (EMNIST balanced) | EMNIST test split | not yet recorded | [results/evaluation.txt](results/evaluation.txt) |
-
-The synthetic math result shows the training pipeline works; it is **not** a
-measure of accuracy on real handwriting. The demo samples in
-`examples/samples/` are synthetic as well and are never used for training or
-evaluation.
-
-## Repository structure
-
-```
-├── main.py              # Streamlit app "Chalk & Ink"  →  streamlit run main.py
-├── requirements.txt     # Python dependencies (Python 3.12)
-├── plan.md              # 8-week project plan and responsibilities
-├── .streamlit/          # App theme and upload limit
-├── styles/              # App stylesheet (notebook & chalkboard look)
-├── support/             # Project modules
-│   ├── preprocessing.py     # image → agreed model format
-│   ├── pipeline.py          # run_pipeline(image, mode)
-│   ├── text_recognizer.py   # EMNIST letters and digits
-│   ├── math_recognizer.py   # math symbols
-│   ├── document_input.py    # PDF / photo loading and cropping (app)
-│   ├── segmentation.py      # split a line into symbols (app)
-│   ├── note_decoder.py      # modes, decoded line, LaTeX, verdicts (app)
-│   ├── corrections.py       # correction log and CSV export (app)
-│   └── ui_components.py     # HTML pieces for the app
-├── tests/               # Automated tests (pytest), including app system tests
-├── training/            # Model training scripts
-├── data/                # Dataset instructions (datasets are not committed)
-├── models/              # Model instructions (model files are not committed)
-├── examples/            # Sample inputs (examples/samples/) and recorded results
-├── docs/                # Architecture, progress, screenshots
-├── others/              # Reports, presentations and demo video
-└── .github/workflows/   # Runs the tests automatically on every push
-```
-
-## Limitations
-
-- One line at a time: the user crops each line.
-- No 2-D layout: fractions, powers, roots and matrices are out of scope.
-- Touching (cursive) letters are read as one symbol.
-- The math model covers `+ − × ÷ =` only.
-- Mixed mode is a rule, not a trained classifier. A math symbol that looks like
-  a letter (`+` and `t`, `×` and `x`) can be read as the letter; use *Math*
-  mode or the correction field for those.
-- Confidence is the model's softmax score, not a guarantee.
-
-## Future work
-
-- Automatic line detection for whole pages.
-- More math symbols from CROHME (`√`, `∫`, brackets) and layout for powers and fractions.
-- Use the correction log as extra training data from real users.
-- Word-level recognition for joined-up handwriting.
-
-## Team
-
-| Member | ID | Role | Main files |
-|---|---|---|---|
-| Shidratul Muntaha | 2312328042 | Web application, testing and documentation | `main.py`, `support/document_input.py`, `support/segmentation.py`, `support/note_decoder.py`, `support/corrections.py`, `support/ui_components.py`, `tests/test_app.py`, `README.md` |
-| Mohammad Imtiaz Hassan | 2321196642 | Image preprocessing and integration | `support/preprocessing.py`, `support/pipeline.py` |
-| Tamanna Islam Sonali | 2312735042 | Mathematical symbol recognition | `support/math_recognizer.py`, `training/train_math.py` |
-| Ahnaf Akib Ahmed | 2312304642 | Handwritten text recognition | `support/text_recognizer.py`, `training/train_model.py` |
-
-## Documents
-
-- [Project plan](plan.md)
-- [Architecture and interfaces](docs/architecture.md)
-- [Weekly progress](docs/weekly-progress.md)
-- Reports and presentations: [`others/`](others/)
-
-## References
-
-- G. Cohen, S. Afshar, J. Tapson, and A. van Schaik, "EMNIST: Extending MNIST to
-  handwritten letters," *IJCNN*, 2017.
-- M. Mahdavi et al., "ICDAR 2019 CROHME + TFD: Competition on recognition of
-  handwritten mathematical expressions and typeset formula detection," *ICDAR*, 2019.
-- Streamlit (app framework) and pypdfium2 (PDF rendering).
-- AI tools (ChatGPT, Claude) were used for project planning, explanations,
-  code review and documentation drafting.

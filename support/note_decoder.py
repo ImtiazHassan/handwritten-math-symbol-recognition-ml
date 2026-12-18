@@ -69,10 +69,25 @@ class Reading:
         return self.confidence < LOW_CONFIDENCE
 
 
+# Model label names that are not the symbol itself (the math checkpoint stores
+# LaTeX-style names such as "\\alpha" and "COMMA").
+_LABEL_SYMBOLS = {
+    "COMMA": ",", "DOT": ".", "alpha": "α", "beta": "β", "theta": "θ", "pi": "π",
+    "sqrt": "√", "div": "÷", "times": "×", "pm": "±", "int": "∫", "sum": "∑",
+    "infty": "∞", "neq": "≠", "leq": "≤", "geq": "≥",
+}
+
+
+def display_label(label: object) -> str:
+    """Show a model label as the symbol a reader expects (``\\alpha`` → ``α``)."""
+    text = str(label).strip()
+    return _LABEL_SYMBOLS.get(text.lstrip("\\"), text)
+
+
 def _prediction_of(result: dict) -> str:
     for key in ("text", "label", "prediction"):
         if key in result:
-            return str(result[key])
+            return display_label(result[key])
     raise RuntimeError(f"recognizer returned no prediction: {sorted(result)}")
 
 
@@ -186,6 +201,7 @@ __all__ = [
     "MODES",
     "Reading",
     "Verdict",
+    "display_label",
     "join_symbols",
     "legibility_verdict",
     "normalize_symbol",

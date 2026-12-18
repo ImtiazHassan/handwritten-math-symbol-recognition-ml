@@ -16,8 +16,8 @@ preprocess_image(image, size)                        ← Imtiaz, support/preproc
         │  processed array (format below)
    ┌────┴──────────────────┐
    ▼                       ▼
-recognize_text(array)   recognize_math(array)
-Ahnaf, EMNIST           Sonali, CROHME
+predict_character()    recognize_math(array)
+Ahnaf, digit templates Sonali, OffHME CNN
    └────┬──────────────────┘
         ▼
 {"text" or "label": str, "confidence": float}  →  shown in the app
@@ -39,15 +39,15 @@ Every recognizer receives exactly this:
 | Colours | Ink = `1.0` (white), background = `0.0` (black) | Matches EMNIST (white ink on black). CROHME images are rendered the same way. A blank image is all zeros. |
 | Position | Character centred, padded to a square, small margin | Training images are centred; inputs must look the same. |
 
-A normal photo (dark pen on white paper) is therefore **inverted** by
-`preprocess_image`.
+A normal photo (dark pen on white paper) is therefore normalized to white ink
+on a black background by `preprocess_image`.
 
 ## Function interfaces
 
 | Function | File | Input | Output |
 |---|---|---|---|
 | `preprocess_image(image, size)` | `support/preprocessing.py` | raw image, target size (int) | array in the agreed format, shape `(size, size)` |
-| `recognize_text(image)` | `support/text_recognizer.py` | processed array | `{"text": str, "confidence": float}` |
+| `predict_character(image)` | `support/text_recognizer.py` | processed array | digit prediction and template similarity |
 | `recognize_math(image)` | `support/math_recognizer.py` | processed array | `{"label": str, "confidence": float}` |
 | `run_pipeline(image, mode)` | `support/pipeline.py` | raw image, `"text"` or `"math"` | the recognizer's dictionary; `ValueError` for an unknown mode |
 
@@ -55,15 +55,16 @@ Each recognizer module declares its own input size as a constant, for example
 `INPUT_SIZE = 28` in `support/text_recognizer.py`. The pipeline reads that
 constant and passes it to `preprocess_image`.
 
-`confidence` is a value from 0 to 1. Until real models exist, recognizers
-return placeholder predictions; these are never reported as results.
+Text-mode confidence is a 5×7 template similarity, not a calibrated model
+probability. Math-mode confidence is the PyTorch model's softmax score. The
+math checkpoint is local and is not committed to the repository.
 
 ## What each member needs to know
 
 | Member | Responsibility under this format |
 |---|---|
 | **Imtiaz** | `preprocess_image` returns exactly the agreed format: grayscale, threshold, crop to ink, pad to square, resize, invert if needed, scale to 0–1. Validates input and raises clear errors. |
-| **Ahnaf** | `recognize_text` receives a `(28, 28)` array. Add the batch and channel dimensions PyTorch needs (`(1, 1, 28, 28)`) inside the module. Declare `INPUT_SIZE = 28`. **Note:** EMNIST images loaded through torchvision are stored rotated/flipped — fix the orientation when loading the training data, otherwise real handwriting will not match. Display a few images to confirm. |
+| **Ahnaf** | `predict_character` receives a `(28, 28)` array and compares it with built-in digit templates. It is a prototype, not a trained EMNIST model. |
 | **Sonali** | Render CROHME strokes as **white strokes on a black background**, centred, at a chosen size. Declare that size as `INPUT_SIZE` in `support/math_recognizer.py`. |
 | **Muntaha** | Pass the uploaded image straight to `run_pipeline(image, mode)`. Do not preprocess in the app. Display the returned dictionary. |
 

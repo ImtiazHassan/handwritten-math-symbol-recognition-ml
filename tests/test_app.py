@@ -1,149 +1,295 @@
-"""System tests: drive the real Streamlit app (main.py) like a user would.
+from io import BytesIO
+from types import SimpleNamespace
 
-The models are replaced by a stand-in for ``run_pipeline`` so the tests run
-without trained model files. Everything else is real: sample files, PDF
-rendering, cropping, segmentation, the decoder, the correction log and the
-page itself.
-"""
-
-from pathlib import Path
-
+import numpy as np
+from PIL import Image, ImageDraw
 import pytest
 from streamlit.testing.v1 import AppTest
 
-APP = str(Path(__file__).resolve().parent.parent / "main.py")
+import app
 
 
-def fake_pipeline(image, mode):
-    """Answer like the real recognizers: text → {"text"}, math → {"label"}."""
-    if mode == "text":
-        return {"text": "A", "confidence": 0.91}
-    return {"label": "+", "confidence": 0.42}
+class UploadedImage:
+    def __init__(self, name: str, data: bytes) -> None:
+        self.name = name
+        self.size = len(data)
+        self._stream = BytesIO(data)
+
+    def seek(self, offset: int) -> None:
+        self._stream.seek(offset)
+
+    def read(self, size: int = -1) -> bytes:
+        return self._stream.read(size)
+
+    def tell(self) -> int:
+        return self._stream.tell()
 
 
-def missing_model(image, mode):
-    raise FileNotFoundError("character model is unavailable. Train a model first.")
+def make_upload(name: str = "symbol.png") -> UploadedImage:
+    image = Image.new("L", (96, 96), color=255)
+    draw = ImageDraw.Draw(image)
+    draw.ellipse((24, 18, 72, 78), fill=0)
+    stream = BytesIO()
+    image.save(stream, format="PNG")
+    return UploadedImage(name, stream.getvalue())
 
 
-@pytest.fixture
-def app(monkeypatch):
-    monkeypatch.setattr("support.note_decoder.run_pipeline", fake_pipeline)
-    at = AppTest.from_file(APP, default_timeout=60)
-    at.run()
-    assert not at.exception
-    return at
+def test_upload_validation_accepts_png() -> None:
+    valid, message = app.validate_upload(make_upload())
+    assert valid
+    assert message == ""
 
 
-def all_markdown(at: AppTest) -> str:
-    return "\n".join(str(element.value) for element in at.markdown)
+def test_upload_validation_rejects_extension() -> None:
+    valid, message = app.validate_upload(make_upload("symbol.txt"))
+    assert not valid
+    assert "Unsupported" in message
 
 
-def button(at: AppTest, label: str):
-    matches = [b for b in at.button if b.label == label]
-    assert matches, f"no button labelled {label!r}; have {[b.label for b in at.button]}"
-    return matches[0]
+def test_upload_validation_rejects_corrupt_image() -> None:
+    uploaded = UploadedImage("broken.png", b"not an image")
+
+    valid, message = app.validate_upload(uploaded)
+
+    assert not valid
+    assert "not a valid image" in message
 
 
-def open_sample(at: AppTest, name: str) -> None:
-    at.radio(key="decode-source").set_value("Try a sample").run()
-    at.selectbox(key="decode-sample").set_value(name).run()
-    assert not at.exception
+def test_upload_validation_rejects_file_over_size_limit() -> None:
+    uploaded = make_upload()
+    uploaded.size = app.MAX_FILE_SIZE_MB * 1024 * 1024 + 1
+
+    valid, message = app.validate_upload(uploaded)
+
+    assert not valid
+    assert "larger than 10 MB" in message
 
 
-def test_app_starts_with_all_sections(app):
-    assert [tab.label for tab in app.tabs] == ["Decode notes", "Check my handwriting", "Correction log", "How it works"]
-    page = all_markdown(app)
-    assert "Chalk&nbsp;&amp;&nbsp;Ink" in page
-    assert "Decode notes" in page and "Check my handwriting" in page
+def test_local_preprocess_returns_white_ink_on_black_float_array() -> None:
+    image = Image.new("L", (96, 96), color=255)
+    draw = ImageDraw.Draw(image)
+    draw.ellipse((24, 18, 72, 78), fill=0)
+
+    grayscale, threshold, processed = app.local_preprocess(image, 28)
+
+    assert grayscale.shape == (96, 96)
+    assert threshold.shape == (96, 96)
+    assert processed.shape == (28, 28)
+    assert processed.dtype == np.float32
+    assert 0.0 <= float(processed.min()) <= float(processed.max()) <= 1.0
+    assert processed.max() > 0.0
 
 
-def test_decode_a_pdf_page_from_teachers_notes(app):
-    open_sample(app, "Teacher's notes — PDF, 2 pages")
-    assert app.select_slider[0].label == "Page"  # the PDF has two pages
-    button(app, "✎ Decode").click().run()
-    assert not app.exception
-    page = all_markdown(app)
-    assert "What the model read" in page
-    assert "sym-card" in page and "result-board" in page
-    # Mixed mode keeps the more confident answer: the fake text model (0.91).
-    assert "chalk-line\">A" in page
+def test_bundled_math_sample_is_available_and_preprocessable() -> None:
+    if not app.DEMO_IMAGE_PATH.is_file():
+        pytest.skip("OffHME sample is generated locally and is not committed")
+
+    with Image.open(app.DEMO_IMAGE_PATH) as sample:
+        _, _, processed = app.local_preprocess(sample, 28)
+
+    assert processed.shape == (28, 28)
+    assert processed.max() > 0.0
 
 
-def test_chalkboard_photo_is_detected(app):
-    open_sample(app, "Chalkboard photo — 7 × 8 = 56")
-    button(app, "✎ Decode").click().run()
-    assert not app.exception
-    assert any("Chalkboard detected" in str(c.value) for c in app.caption)
+def test_normalize_result_supports_prediction_and_label_keys() -> None:
+    prediction = app.normalize_result(
+        {"prediction": "A", "confidence": 95},
+        "text",
+    )
+    label = app.normalize_result(
+        {"label": "+", "confidence": 0.91},
+        "math",
+    )
+
+    assert prediction["prediction"] == "A"
+    assert prediction["confidence"] == 0.95
+    assert label["prediction"] == "+"
+    assert label["confidence"] == 0.91
 
 
-def test_math_mode_shows_latex(app):
-    open_sample(app, "A student's word — HELLO")
-    app.radio(key=[r.key for r in app.radio if r.key and r.key.startswith("mode-")][0]).set_value("math").run()
-    button(app, "✎ Decode").click().run()
-    assert not app.exception
-    assert app.latex, "math mode should render the line as LaTeX"
+def test_score_label_distinguishes_template_similarity_from_model_confidence() -> None:
+    assert app.score_label("text") == "Template similarity"
+    assert app.score_label("math") == "Model confidence"
 
 
-def test_single_symbol_toggle_reads_whole_selection(app):
-    open_sample(app, "A student's word — HELLO")
-    app.toggle[0].set_value(True).run()
-    button(app, "✎ Decode").click().run()
-    assert all_markdown(app).count('class="sym-card') == 1
+def test_copy_result_html_escapes_prediction_content() -> None:
+    markup = app.copy_result_button_html('</button><script>alert("x")</script>')
+
+    assert "Copy result" in markup
+    assert "<script>" not in markup
+    assert "&lt;script&gt;" in markup
 
 
-def test_saving_fixes_fills_the_correction_log(app):
-    open_sample(app, "A student's word — HELLO")
-    button(app, "✎ Decode").click().run()
-    button(app, "✓ Save to correction log").click().run()
-    assert not app.exception
-    assert len(app.session_state["corrections"]) == 5  # H E L L O
-    labels = [metric.label for metric in app.metric]
-    assert {"Symbols logged", "Fixed by users", "Model agreed"} <= set(labels)
+def test_backend_adapters_are_importable() -> None:
+    backends = app.get_backends()
+    assert callable(backends["pipeline"])
+    assert callable(backends["preprocess"])
+    assert callable(backends["text"])
+    assert callable(backends["math"])
 
 
-def test_handwriting_check_gives_a_verdict(app):
-    app.text_input(key="check-intended").input("A").run()
-    app.radio(key="check-source").set_value("Try a sample").run()
-    button(app, "Check it ✓").click().run()
-    assert not app.exception
-    page = all_markdown(app)
-    assert "CLEAR" in page and "score-badge" in page
-    assert app.session_state["checks"][0]["verdict"] == "clear"
+def test_math_model_status_reports_missing_checkpoint(monkeypatch, tmp_path) -> None:
+    checkpoint = tmp_path / "math_symbol_cnn.pt"
+    monkeypatch.setattr(
+        app,
+        "optional_import",
+        lambda module_name: SimpleNamespace(
+            recognize_math=lambda image: image,
+            MODEL_PATH=checkpoint,
+        )
+        if module_name == "support.math_recognizer"
+        else None,
+    )
+
+    assert app.math_model_status() == ("Model file missing", "is-unavailable")
 
 
-def test_handwriting_check_flags_a_mismatch(app):
-    app.text_input(key="check-intended").input("H").run()
-    app.radio(key="check-source").set_value("Try a sample").run()
-    button(app, "Check it ✓").click().run()
-    assert "TRY AGAIN" in all_markdown(app)
+def test_math_model_status_reports_available_checkpoint(monkeypatch, tmp_path) -> None:
+    checkpoint = tmp_path / "math_symbol_cnn.pt"
+    checkpoint.touch()
+    monkeypatch.setattr(
+        app,
+        "optional_import",
+        lambda module_name: SimpleNamespace(
+            recognize_math=lambda image: image,
+            MODEL_PATH=checkpoint,
+        )
+        if module_name == "support.math_recognizer"
+        else None,
+    )
+
+    assert app.math_model_status() == ("Checkpoint present", "is-ready")
 
 
-def test_check_button_waits_for_input(app):
-    assert button(app, "Check it ✓").disabled
+def test_streamlit_ui_renders_and_navigates_without_server() -> None:
+    app_test = AppTest.from_file(str(app.ROOT / "app.py"), default_timeout=20).run()
+
+    assert not app_test.exception
+    assert "Recognize Handwriting" in [button.label for button in app_test.button]
+    assert any("Recognition studio" in block.value for block in app_test.markdown)
+    assert not any("NSU · CSE445" in block.value for block in app_test.markdown)
+
+    app_test.radio[1].set_value("math").run()
+    assert not app_test.exception
+
+    app_test.radio[0].set_value("How to use").run()
+    instruction_cards = [
+        block.value
+        for block in app_test.markdown
+        if "class=\"instruction-card\"" in block.value
+    ]
+    assert len(instruction_cards) == 4
+    assert any("Add a photo" in card for card in instruction_cards)
+    assert any("Choose Text for a digit or Math for a symbol." in card for card in instruction_cards)
+
+    app_test.radio[0].set_value("About").run()
+    assert not app_test.exception
+    about_content = "\n".join(block.value for block in app_test.markdown)
+    assert "Handwritten digits" in about_content
+    assert "RECOGNITION FLOW" in about_content
+    assert "Two recognition modes" in about_content
+    assert "Full words and multi-symbol equations are not supported yet." in about_content
+    assert not any(
+        detail in about_content
+        for detail in (
+            "Technology",
+            "Course",
+            "Team",
+            "CSE445",
+            "North South University",
+            "Shidratul Muntaha",
+            "2312328042",
+            "Mohammad Imtiaz Hassan",
+            "2321196642",
+            "Tamanna Islam Sonali",
+            "2312735042",
+            "Ahnaf Akib Ahmed",
+            "2312304642",
+        )
+    )
 
 
-def test_missing_model_is_explained_not_crashed(monkeypatch):
-    monkeypatch.setattr("support.note_decoder.run_pipeline", missing_model)
-    at = AppTest.from_file(APP, default_timeout=60)
-    at.run()
-    open_sample(at, "A student's word — HELLO")
-    button(at, "✎ Decode").click().run()
-    assert not at.exception
-    assert any("model is missing" in str(e.value) for e in at.error)
-    assert any("train_model.py" in str(i.value) for i in at.info)
+def test_streamlit_ui_uploads_and_recognizes_text_without_model() -> None:
+    app_test = AppTest.from_file(str(app.ROOT / "app.py"), default_timeout=20).run()
+    recognize_button = next(
+        button for button in app_test.button if button.label == "Recognize Handwriting"
+    )
+    assert recognize_button.disabled
+
+    upload = make_upload()
+    upload.seek(0)
+    app_test.file_uploader[0].set_value(
+        (upload.name, upload.read(), "image/png")
+    ).run()
+    assert not app_test.exception
+    recognize_button = next(
+        button for button in app_test.button if button.label == "Recognize Handwriting"
+    )
+    assert not recognize_button.disabled
+
+    recognize_button.click().run()
+
+    assert not app_test.exception
+    assert any(
+        "Recognized character" in block.value and "Template similarity" in block.value
+        for block in app_test.markdown
+    )
+
+    next(
+        button for button in app_test.button if button.label == "Clear result"
+    ).click().run()
+    assert not app_test.exception
+    assert any("Your result will appear here" in block.value for block in app_test.markdown)
+
+    next(
+        button for button in app_test.button if button.label == "Upload another image"
+    ).click().run()
+    assert not app_test.exception
+    recognize_button = next(
+        button for button in app_test.button if button.label == "Recognize Handwriting"
+    )
+    assert recognize_button.disabled
 
 
-def test_switching_documents_clears_old_results(app):
-    open_sample(app, "A student's word — HELLO")
-    button(app, "✎ Decode").click().run()
-    assert "What the model read" in all_markdown(app)
-    app.selectbox(key="decode-sample").set_value("Chalkboard photo — 7 × 8 = 56").run()
-    assert "What the model read" not in all_markdown(app)
+def test_recognize_routes_original_image_and_mode_through_pipeline(monkeypatch) -> None:
+    image = Image.new("RGB", (96, 96))
+    expected_processed = np.ones((28, 28), dtype=np.float32)
+    calls = []
+
+    def run_pipeline(input_image, mode):
+        calls.append((input_image, mode))
+        return {"label": "+", "confidence": 0.75}
+
+    monkeypatch.setattr(app, "run_backend_preprocess", lambda *_: (
+        np.zeros((96, 96), dtype=np.uint8),
+        np.zeros((96, 96), dtype=np.uint8),
+        expected_processed,
+    ))
+    monkeypatch.setattr(app, "get_backends", lambda: {"pipeline": run_pipeline})
+
+    result, threshold, processed = app.recognize(image, "math")
+
+    assert result == {"prediction": "+", "confidence": 0.75, "mode": "math"}
+    assert calls == [(image, "math")]
+    assert threshold.shape == (96, 96)
+    assert processed is expected_processed
 
 
-def test_case_only_difference_is_not_logged_as_a_fix(app):
-    app.text_input(key="check-intended").input("a").run()  # the fake model answers "A"
-    app.radio(key="check-source").set_value("Try a sample").run()
-    button(app, "Check it ✓").click().run()
-    entry = app.session_state["corrections"][0]
-    assert entry.predicted == "A" and not entry.was_wrong
+def test_recognize_translates_missing_pipeline_model(monkeypatch) -> None:
+    monkeypatch.setattr(
+        app,
+        "run_backend_preprocess",
+        lambda *_: (
+            np.zeros((28, 28), dtype=np.uint8),
+            np.zeros((28, 28), dtype=np.uint8),
+            np.zeros((28, 28), dtype=np.float32),
+        ),
+    )
+
+    def run_pipeline(_image, _mode):
+        raise FileNotFoundError("missing checkpoint")
+
+    monkeypatch.setattr(app, "get_backends", lambda: {"pipeline": run_pipeline})
+
+    with pytest.raises(RuntimeError, match="recognition model is missing"):
+        app.recognize(Image.new("RGB", (28, 28)), "math")

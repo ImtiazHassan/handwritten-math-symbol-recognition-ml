@@ -4,6 +4,7 @@ import pytest
 
 from support.note_decoder import (
     Reading,
+    display_label,
     join_symbols,
     legibility_verdict,
     normalize_symbol,
@@ -88,6 +89,16 @@ def test_default_recognizer_is_run_pipeline(monkeypatch):
     )
     assert read_symbol(object(), "text").prediction == "B"
     assert calls == ["text"]
+
+
+def test_math_checkpoint_label_names_are_shown_as_symbols():
+    assert display_label("\\alpha") == "α"
+    assert display_label("\\sqrt") == "√"
+    assert display_label("COMMA") == ","
+    assert display_label("x") == "x"
+    reading = read_symbol(object(), "math", fake_recognizer({"math": {"label": "\\pi", "confidence": 0.8}}))
+    assert reading.prediction == "π"
+    assert to_latex("2π") == r"2 \pi"
 
 
 def test_low_confidence_flag():
